@@ -4,8 +4,8 @@
   "description": "Build a championship IPL squad one bid at a time. Strategic auction simulation with AI rivals.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#091015",
-  "theme_color": "#091015",
+  "background_color": "#05080c",
+  "theme_color": "#05080c",
   "orientation": "any",
   "categories": ["games", "entertainment"],
   "icons": [

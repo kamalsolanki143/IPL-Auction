@@ -32,8 +32,11 @@ function ensureCtx(): AudioContext | null {
 }
 
 function formatCrore(amount: number): string {
-  if (amount >= 100) return `${amount} crore`;
-  if (amount >= 1) return `${amount} crore`;
+  if (!Number.isFinite(amount) || amount <= 0) return "0 crore";
+  if (amount >= 1) {
+    const clean = Number(amount.toFixed(amount % 1 === 0 ? 0 : 2));
+    return `${clean} crore`;
+  }
   return `${Math.round(amount * 100)} lakh`;
 }
 
@@ -145,10 +148,14 @@ export const audioEngine = {
 
   // ── AUCTIONEER (English Male) ──────────────────────────────
 
-  async auctionIntro(): Promise<void> {
+  async auctionIntro(startingPurse = 50, playerCount = 166): Promise<void> {
     await speakNow("Welcome to the IPL 2027 Mega Auction!", "male", { rate: 0.95 });
     await delay(800);
-    await speakNow("Ladies and gentlemen, good evening. Ten franchises, over 160 players, and a total purse of 125 crore each.", "male", { rate: 0.92 });
+    await speakNow(
+      `Ladies and gentlemen, good evening. Ten franchises, ${playerCount} players, and a purse of ${formatCrore(startingPurse)} each.`,
+      "male",
+      { rate: 0.92 }
+    );
     await delay(600);
     await speakNow("This is where champions are made. Let the bidding wars begin!", "male", { rate: 0.95 });
   },
@@ -324,12 +331,12 @@ export const audioEngine = {
 
   setTension(level: number): void {
     const clamped = Math.max(0, Math.min(100, level));
-    const c = ensureCtx();
-    if (!c) return;
-    if (clamped === 0) {
+    if (!enabled || clamped === 0) {
       if (tensionOsc) { try { tensionOsc.stop(); } catch {} tensionOsc = null; tensionGain = null; }
       return;
     }
+    const c = ensureCtx();
+    if (!c) return;
     if (!tensionOsc) {
       tensionOsc = c.createOscillator();
       tensionGain = c.createGain();

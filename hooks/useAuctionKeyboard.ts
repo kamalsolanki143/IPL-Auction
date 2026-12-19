@@ -50,7 +50,13 @@ export function useAuctionKeyboard(
         case "3": {
           const incrementIndex = Number(event.key) - 1;
           if (canBid && auction.currentBid > 0) {
-            const increments = [...new Set([0.25, 0.5, 1])];
+            const bands = auction.ruleSet.auction.bidIncrementBands;
+            const activeBandIndex = bands.findIndex((band) => auction.currentBid < band.below);
+            const baseInc = bands[activeBandIndex]?.increment ?? 1;
+            const nextInc = bands[activeBandIndex + 1]?.increment;
+            const increments = [
+              ...new Set([baseInc, nextInc, nextInc ? nextInc * 2 : undefined].filter((v): v is number => typeof v === "number")),
+            ];
             const increment = increments[incrementIndex];
             if (increment !== undefined) {
               event.preventDefault();

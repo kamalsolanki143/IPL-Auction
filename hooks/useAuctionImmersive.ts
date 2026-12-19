@@ -20,7 +20,7 @@ function getTeamShortName(actor: string | undefined, userFranchiseId: string): s
 }
 
 function formatCr(value: number): string {
-  return `₹${value} Cr`;
+  return `₹${value.toFixed(value % 1 === 0 ? 0 : 2)} Cr`;
 }
 
 export function useAuctionImmersive(
@@ -84,7 +84,10 @@ export function useAuctionImmersive(
       speakingRef.current = true;
       (async () => {
         setAuctioneerLine("Welcome to IPL 2027 Mega Auction!");
-        await audioEngine.auctionIntro();
+        await audioEngine.auctionIntro(
+          auction.ruleSet.auction.startingPurse,
+          auction.order.length
+        );
         await wait(300);
         audioEngine.crowdCheer();
         await wait(300);
