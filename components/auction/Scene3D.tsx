@@ -27,13 +27,14 @@ type QualityPreset = {
   crowdCount: number;
   confettiCount: number;
   enableBeams: boolean;
+  dustCount: number;
 };
 
 const QUALITY_PRESETS: Record<GraphicsQuality, QualityPreset> = {
-  ULTRA: { shadows: true, dpr: [1, 2], crowdCount: 320, confettiCount: 280, enableBeams: true },
-  HIGH: { shadows: true, dpr: [1, 1.5], crowdCount: 220, confettiCount: 200, enableBeams: true },
-  BALANCED: { shadows: false, dpr: [1, 1.25], crowdCount: 120, confettiCount: 120, enableBeams: true },
-  PERFORMANCE: { shadows: false, dpr: [1, 1], crowdCount: 48, confettiCount: 60, enableBeams: false },
+  ULTRA: { shadows: true, dpr: [1, 2], crowdCount: 340, confettiCount: 300, enableBeams: true, dustCount: 140 },
+  HIGH: { shadows: true, dpr: [1, 1.5], crowdCount: 240, confettiCount: 220, enableBeams: true, dustCount: 90 },
+  BALANCED: { shadows: false, dpr: [1, 1.25], crowdCount: 140, confettiCount: 120, enableBeams: true, dustCount: 50 },
+  PERFORMANCE: { shadows: false, dpr: [1, 1], crowdCount: 60, confettiCount: 60, enableBeams: false, dustCount: 0 },
 };
 
 function formatCrShort(value: number): string {
@@ -63,7 +64,7 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-/* ── Smooth Phase-Aware Camera Director ───────────────────────── */
+/* ── Smooth Phase-Aware Camera Director + Subtle Pointer Parallax ─ */
 function CameraDirector({
   shot,
   tension,
@@ -77,41 +78,43 @@ function CameraDirector({
   leaderIndex: number;
   reducedMotion: boolean;
 }) {
-  const { camera } = useThree();
-  const targetPos = useRef(new THREE.Vector3(0, 4.4, 8.8));
-  const targetLook = useRef(new THREE.Vector3(0, 1.35, -0.4));
-  const currentLook = useRef(new THREE.Vector3(0, 1.35, -0.4));
+  const { camera, pointer } = useThree();
+  const targetPos = useRef(new THREE.Vector3(0, 4.3, 9.1));
+  const targetLook = useRef(new THREE.Vector3(0, 1.45, -0.7));
+  const currentLook = useRef(new THREE.Vector3(0, 1.45, -0.7));
 
   useFrame((state, rawDelta) => {
     const dt = Math.min(0.05, rawDelta);
     const t = state.clock.elapsedTime;
     const intensity = Math.max(0, Math.min(1, tension / 100));
+    const px = reducedMotion ? 0 : pointer.x * 0.65;
+    const py = reducedMotion ? 0 : pointer.y * 0.28;
 
     if (shot === "FINAL_CALL") {
-      targetPos.current.set(Math.sin(t * 0.25) * 0.6, 2.75, 5.2);
-      targetLook.current.set(0, 1.55, -0.5);
+      targetPos.current.set(Math.sin(t * 0.28) * 0.5 + px * 0.4, 2.7 + py, 5.4);
+      targetLook.current.set(0, 1.65, -0.7);
     } else if (shot === "HAMMER_SOLD" || isSold) {
-      targetPos.current.set(Math.sin(t * 0.5) * 1.4, 3.6, 6.2);
-      targetLook.current.set(0, 1.45, -0.3);
+      targetPos.current.set(Math.sin(t * 0.52) * 1.4 + px * 0.5, 3.6 + py, 6.4);
+      targetLook.current.set(0, 1.5, -0.5);
     } else if (shot === "BID_FOCUS") {
-      targetPos.current.set(0, 3.6, 7.6);
-      targetLook.current.set(0, 1.15, 0.8);
+      targetPos.current.set(px * 0.8, 3.75 + py, 7.8);
+      targetLook.current.set(0, 1.2, 0.5);
     } else if (shot === "RIVAL_REACTION" && leaderIndex >= 0) {
-      const side = leaderIndex < 5 ? -1.4 : 1.4;
-      targetPos.current.set(side + Math.sin(t * 0.3) * 0.35, 3.7, 7.2);
-      targetLook.current.set(side * 0.45, 1.1, 0.2);
+      const side = leaderIndex < 5 ? -1.55 : 1.55;
+      targetPos.current.set(side + px * 0.4, 3.65 + py, 7.3);
+      targetLook.current.set(side * 0.42, 1.15, 0.1);
     } else if (shot === "PLAYER_REVEAL") {
-      targetPos.current.set(Math.sin(t * 0.22) * 1.0, 3.35, 7.8);
-      targetLook.current.set(0, 1.65, -1.2);
+      targetPos.current.set(Math.sin(t * 0.22) * 0.9 + px * 0.5, 3.35 + py, 8.0);
+      targetLook.current.set(0, 1.8, -1.4);
     } else {
-      targetPos.current.set(Math.sin(t * 0.16) * 1.5, 4.55, 9.2);
-      targetLook.current.set(0, 1.25, -0.2);
+      targetPos.current.set(Math.sin(t * 0.16) * 1.2 + px * 0.7, 4.45 + py, 9.4);
+      targetLook.current.set(0, 1.35, -0.4);
     }
 
     if (!reducedMotion) {
-      const shake = intensity * 0.025 + (isSold ? 0.03 : 0);
-      targetPos.current.x += Math.sin(t * 7.1) * shake;
-      targetPos.current.y += Math.sin(t * 5.7) * shake * 0.5;
+      const shake = intensity * 0.02 + (isSold ? 0.032 : 0);
+      targetPos.current.x += Math.sin(t * 7.3) * shake;
+      targetPos.current.y += Math.sin(t * 5.9) * shake * 0.5;
     }
 
     const lerpRate = reducedMotion ? 1 : 1 - Math.exp(-dt * 2.8);
@@ -123,8 +126,8 @@ function CameraDirector({
   return null;
 }
 
-/* ── Curved Broadcast LED Backdrop Wall (Live CanvasTexture) ──── */
-function LedBackdropWall({
+/* ── Grand Curved Royal-Blue & Gold IPL LED Wall + Stage Arch ── */
+function GrandLedStageWall({
   phase,
   currentBid,
   leaderTeam,
@@ -142,16 +145,14 @@ function LedBackdropWall({
   const { canvas, texture } = useMemo(() => {
     const c = document.createElement("canvas");
     c.width = 1024;
-    c.height = 384;
+    c.height = 416;
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
     return { canvas: c, texture: tex };
   }, []);
 
-  useEffect(() => {
-    return () => texture.dispose();
-  }, [texture]);
+  useEffect(() => () => texture.dispose(), [texture]);
 
   useEffect(() => {
     const ctx = canvas.getContext("2d");
@@ -159,123 +160,146 @@ function LedBackdropWall({
 
     const w = canvas.width;
     const h = canvas.height;
-    const activeColor = leaderTeam?.colors.primary ?? accentColor ?? "#eab354";
+    const activeColor = leaderTeam?.colors.primary ?? accentColor ?? "#f5c542";
 
+    // Rich royal-indigo broadcast backdrop
     const bg = ctx.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, "#050910");
-    bg.addColorStop(0.5, "#0d1a29");
-    bg.addColorStop(1, "#050910");
+    bg.addColorStop(0, "#05102b");
+    bg.addColorStop(0.5, "#0d2a66");
+    bg.addColorStop(1, "#05102b");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle stadium broadcast diagonal lines
-    ctx.strokeStyle = "rgba(255,255,255,0.035)";
+    // Broadcast radial rays
+    const halo = ctx.createRadialGradient(w / 2, h * 0.45, 24, w / 2, h * 0.45, w * 0.48);
+    halo.addColorStop(0, phase === "SOLD" ? "rgba(34,197,94,0.45)" : "rgba(245,197,66,0.28)");
+    halo.addColorStop(0.45, `${activeColor}40`);
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle geometric stadium ribs
+    ctx.strokeStyle = "rgba(245,197,66,0.09)";
     ctx.lineWidth = 2;
-    for (let x = -h; x < w + h; x += 36) {
+    for (let x = -h; x < w + h; x += 48) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
-      ctx.lineTo(x + h * 0.45, h);
+      ctx.lineTo(x + h * 0.42, h);
       ctx.stroke();
     }
 
-    // Center spotlight glow
-    const glow = ctx.createRadialGradient(w / 2, h * 0.52, 20, w / 2, h * 0.52, w * 0.44);
-    glow.addColorStop(0, phase === "SOLD" ? "rgba(34,197,94,0.34)" : `${activeColor}44`);
-    glow.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
+    // Gold top & bottom LED borders
+    const bar = ctx.createLinearGradient(0, 0, w, 0);
+    bar.addColorStop(0, "rgba(245,197,66,0.2)");
+    bar.addColorStop(0.5, phase === "SOLD" ? "#4ade80" : "#ffe28a");
+    bar.addColorStop(1, "rgba(245,197,66,0.2)");
+    ctx.fillStyle = bar;
+    ctx.fillRect(0, 0, w, 10);
+    ctx.fillRect(0, h - 10, w, 10);
 
-    // Top & bottom gold LED trim
-    const trim = ctx.createLinearGradient(0, 0, w, 0);
-    trim.addColorStop(0, "rgba(234,179,84,0.12)");
-    trim.addColorStop(0.5, phase === "SOLD" ? "#22c55e" : "#eab354");
-    trim.addColorStop(1, "rgba(234,179,84,0.12)");
-    ctx.fillStyle = trim;
-    ctx.fillRect(0, 0, w, 6);
-    ctx.fillRect(0, h - 6, w, 6);
-
-    // Header
+    // Broadcast Header Pill
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(246, 207, 130, 0.9)";
-    ctx.font = "600 22px sans-serif";
-    ctx.fillText("IPL MEGA AUCTION  •  2027", w / 2, 58);
+    ctx.fillStyle = "#ffe28a";
+    ctx.font = "700 24px sans-serif";
+    ctx.fillText("TATA IPL-STYLE  •  MEGA AUCTION 2027", w / 2, 58);
 
-    // Phase label
-    const phaseLabel =
+    // Phase Status
+    const phaseText =
       phase === "SOLD"
-        ? "SOLD!"
+        ? "HAMMER DOWN — SOLD!"
         : phase === "PASSED"
-          ? "UNSOLD"
+          ? "LOT UNSOLD"
           : phase === "FINAL_CALL"
             ? "GOING ONCE  •  GOING TWICE"
             : currentBid > 0
-              ? "LIVE BIDDING"
+              ? "LIVE BIDDING ON FLOOR"
               : "NOW ON THE BLOCK";
     ctx.fillStyle =
-      phase === "SOLD"
-        ? "#4ade80"
-        : phase === "PASSED"
-          ? "#f87171"
-          : tension > 70
-            ? "#f6cf82"
-            : "#94a3b8";
-    ctx.font = "700 24px sans-serif";
-    ctx.fillText(phaseLabel, w / 2, 102);
+      phase === "SOLD" ? "#86efac" : phase === "PASSED" ? "#fca5a5" : "#38bdf8";
+    ctx.font = "700 22px sans-serif";
+    ctx.fillText(phaseText, w / 2, 100);
 
-    // Big Price
-    ctx.fillStyle = phase === "SOLD" ? "#4ade80" : "#ffffff";
-    ctx.font = "800 108px sans-serif";
-    ctx.fillText(formatCrShort(currentBid), w / 2, 224);
+    // Hero Price
+    ctx.fillStyle = phase === "SOLD" ? "#86efac" : "#ffffff";
+    ctx.font = "800 120px sans-serif";
+    ctx.fillText(formatCrShort(currentBid), w / 2, 232);
 
-    // Player / Leader footer
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "600 28px sans-serif";
-    const subline = leaderTeam
+    // Leading Franchise / Player Name
+    ctx.fillStyle = "#ffe28a";
+    ctx.font = "800 32px sans-serif";
+    const sub = leaderTeam
       ? `LEADING: ${leaderTeam.name.toUpperCase()}`
       : playerName
         ? playerName.toUpperCase()
-        : "WAITING FOR OPENING BID";
-    ctx.fillText(subline, w / 2, 294);
+        : "WAITING FOR OPENING PADDLE";
+    ctx.fillText(sub, w / 2, 304);
 
-    // Side ticker bars
-    ctx.fillStyle = "rgba(255,255,255,0.22)";
-    ctx.fillRect(140, 330, w - 280, 3);
-    ctx.fillStyle = phase === "SOLD" ? "#22c55e" : "#eab354";
-    ctx.fillRect(140, 330, (w - 280) * Math.max(0.08, tension / 100), 3);
+    // Live Tension Progress Ribbon
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(150, 344, w - 300, 8);
+    const fill = ctx.createLinearGradient(150, 0, w - 150, 0);
+    fill.addColorStop(0, "#38bdf8");
+    fill.addColorStop(0.55, "#f5c542");
+    fill.addColorStop(1, "#ef4444");
+    ctx.fillStyle = fill;
+    ctx.fillRect(150, 344, (w - 300) * Math.max(0.1, tension / 100), 8);
 
     texture.needsUpdate = true;
   }, [canvas, texture, phase, currentBid, leaderTeam, playerName, accentColor, tension]);
 
   return (
-    <group position={[0, 2.7, -3.4]}>
-      {/* Main curved-style LED screen backing */}
-      <mesh position={[0, 0, -0.14]}>
-        <boxGeometry args={[9.6, 3.65, 0.2]} />
-        <meshStandardMaterial color="#090f17" roughness={0.55} metalness={0.6} />
+    <group position={[0, 2.75, -3.55]}>
+      {/* Grand Architectural Gold Arch framing the LED screen */}
+      <mesh position={[0, -0.35, -0.25]}>
+        <torusGeometry args={[6.1, 0.14, 14, 72, Math.PI]} />
+        <meshStandardMaterial
+          color="#f5c542"
+          emissive="#f5c542"
+          emissiveIntensity={0.65}
+          roughness={0.22}
+          metalness={0.9}
+        />
       </mesh>
-      {/* Active LED Display */}
+      <mesh position={[0, -0.35, -0.35]}>
+        <torusGeometry args={[6.55, 0.08, 12, 72, Math.PI]} />
+        <meshStandardMaterial
+          color="#38bdf8"
+          emissive="#38bdf8"
+          emissiveIntensity={0.45}
+          roughness={0.25}
+          metalness={0.8}
+        />
+      </mesh>
+
+      {/* Main Screen Backing */}
+      <mesh position={[0, 0, -0.16]}>
+        <boxGeometry args={[9.9, 4.0, 0.22]} />
+        <meshStandardMaterial color="#07132e" roughness={0.45} metalness={0.65} />
+      </mesh>
+      {/* Active LED Canvas */}
       <mesh position={[0, 0, 0]}>
-        <planeGeometry args={[9.15, 3.4]} />
+        <planeGeometry args={[9.45, 3.72]} />
         <meshBasicMaterial map={texture} toneMapped={false} />
       </mesh>
-      {/* Subtle architectural side wings */}
-      <mesh position={[-5.3, -0.05, 0.45]} rotation={[0, 0.35, 0]}>
-        <boxGeometry args={[1.4, 3.4, 0.14]} />
+
+      {/* Side Angled Royal-Blue & Gold LED Totem Wings */}
+      <mesh position={[-5.45, 0, 0.55]} rotation={[0, 0.36, 0]}>
+        <boxGeometry args={[1.3, 3.75, 0.16]} />
         <meshStandardMaterial
-          color="#0a121c"
+          color="#0a1f4a"
           emissive={accentColor}
-          emissiveIntensity={0.22}
-          roughness={0.4}
+          emissiveIntensity={0.42}
+          roughness={0.3}
           metalness={0.7}
         />
       </mesh>
-      <mesh position={[5.3, -0.05, 0.45]} rotation={[0, -0.35, 0]}>
-        <boxGeometry args={[1.4, 3.4, 0.14]} />
+      <mesh position={[5.45, 0, 0.55]} rotation={[0, -0.36, 0]}>
+        <boxGeometry args={[1.3, 3.75, 0.16]} />
         <meshStandardMaterial
-          color="#0a121c"
+          color="#0a1f4a"
           emissive={accentColor}
-          emissiveIntensity={0.22}
-          roughness={0.4}
+          emissiveIntensity={0.42}
+          roughness={0.3}
           metalness={0.7}
         />
       </mesh>
@@ -283,7 +307,38 @@ function LedBackdropWall({
   );
 }
 
-/* ── Stadium Floor & Glowing Concentric Rings ─────────────────── */
+/* ── Overhead Truss Lighting Ring ─────────────────────────────── */
+function OverheadTruss({ accentColor, isSold }: { accentColor: string; isSold: boolean }) {
+  return (
+    <group position={[0, 6.2, -0.2]}>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[5.8, 0.11, 10, 64]} />
+        <meshStandardMaterial color="#172b52" metalness={0.85} roughness={0.3} />
+      </mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.1, 0]}>
+        <torusGeometry args={[5.76, 0.04, 8, 64]} />
+        <meshStandardMaterial
+          color={isSold ? "#4ade80" : "#f5c542"}
+          emissive={isSold ? "#4ade80" : "#f5c542"}
+          emissiveIntensity={isSold ? 1.4 : 0.85}
+        />
+      </mesh>
+      {/* Accent fixture pods */}
+      {[-3.8, -1.8, 0, 1.8, 3.8].map((x, idx) => (
+        <mesh key={idx} position={[x, -0.16, -2.1 + Math.abs(x) * 0.28]}>
+          <cylinderGeometry args={[0.14, 0.22, 0.22, 12]} />
+          <meshStandardMaterial
+            color="#fff7db"
+            emissive={idx === 2 ? "#fff3c4" : accentColor}
+            emissiveIntensity={1.6}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* ── Polished Royal-Navy Arena Floor & Gold Stage Rings ──────── */
 function ArenaFloor({ accentColor, isSold }: { accentColor: string; isSold: boolean }) {
   const pulseRingRef = useRef<THREE.Mesh>(null);
   const shockRef = useRef<THREE.Mesh>(null);
@@ -296,15 +351,15 @@ function ArenaFloor({ accentColor, isSold }: { accentColor: string; isSold: bool
   useFrame((state, delta) => {
     if (pulseRingRef.current) {
       const mat = pulseRingRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = 0.25 + Math.sin(state.clock.elapsedTime * 2.2) * 0.12;
+      mat.opacity = 0.34 + Math.sin(state.clock.elapsedTime * 2.4) * 0.14;
     }
     if (shockRef.current) {
       if (shockProgress.current < 1) {
         shockProgress.current = Math.min(1, shockProgress.current + delta * 1.15);
-        const s = 1 + shockProgress.current * 4.5;
+        const s = 1 + shockProgress.current * 4.8;
         shockRef.current.scale.set(s, s, 1);
         const mat = shockRef.current.material as THREE.MeshBasicMaterial;
-        mat.opacity = (1 - shockProgress.current) * 0.65;
+        mat.opacity = (1 - shockProgress.current) * 0.78;
         shockRef.current.visible = true;
       } else {
         shockRef.current.visible = false;
@@ -314,34 +369,31 @@ function ArenaFloor({ accentColor, isSold }: { accentColor: string; isSold: bool
 
   return (
     <group>
-      {/* Main arena floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0.8]} receiveShadow>
-        <circleGeometry args={[14, 72]} />
-        <meshStandardMaterial color="#070d14" roughness={0.55} metalness={0.35} />
+        <circleGeometry args={[15, 72]} />
+        <meshStandardMaterial color="#06122e" roughness={0.34} metalness={0.55} />
       </mesh>
-      {/* Stage concentric glowing rings */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, -0.35]}>
-        <ringGeometry args={[2.0, 2.08, 64]} />
-        <meshBasicMaterial color="#eab354" transparent opacity={0.55} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, -0.35]}>
+        <ringGeometry args={[2.08, 2.2, 64]} />
+        <meshBasicMaterial color="#f5c542" transparent opacity={0.72} />
       </mesh>
-      <mesh ref={pulseRingRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.6]}>
-        <ringGeometry args={[4.45, 4.52, 64]} />
-        <meshBasicMaterial color={accentColor} transparent opacity={0.3} />
+      <mesh ref={pulseRingRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0.65]}>
+        <ringGeometry args={[4.42, 4.54, 64]} />
+        <meshBasicMaterial color={accentColor} transparent opacity={0.4} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.003, 0.8]}>
-        <ringGeometry args={[6.4, 6.46, 64]} />
-        <meshBasicMaterial color="#475569" transparent opacity={0.28} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0.8]}>
+        <ringGeometry args={[6.4, 6.5, 64]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.32} />
       </mesh>
-      {/* Sold shockwave ring */}
-      <mesh ref={shockRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, -0.35]} visible={false}>
-        <ringGeometry args={[1.4, 1.62, 64]} />
+      <mesh ref={shockRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.018, -0.35]} visible={false}>
+        <ringGeometry args={[1.4, 1.66, 64]} />
         <meshBasicMaterial color="#4ade80" transparent opacity={0} />
       </mesh>
     </group>
   );
 }
 
-/* ── Central Stage, Auctioneer & Animated Gavel ───────────────── */
+/* ── Central Podium, Auctioneer & Animated Slamming Gavel ────── */
 function StageAndAuctioneer({
   phase,
   isSold,
@@ -364,15 +416,14 @@ function StageAndAuctioneer({
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
     if (auctioneerRef.current && !reducedMotion) {
-      auctioneerRef.current.rotation.y = Math.sin(t * 0.55) * 0.22;
+      auctioneerRef.current.rotation.y = Math.sin(t * 0.55) * 0.24;
     }
     if (gavelRef.current) {
       if (slamAnim.current > 0) {
-        slamAnim.current = Math.max(0, slamAnim.current - delta * 2.2);
-        const angle = slamAnim.current > 0.65 ? -0.95 : 0.45 * (slamAnim.current / 0.65);
-        gavelRef.current.rotation.x = angle;
+        slamAnim.current = Math.max(0, slamAnim.current - delta * 2.1);
+        gavelRef.current.rotation.x = slamAnim.current > 0.6 ? -1.05 : 0.48 * (slamAnim.current / 0.6);
       } else if (phase === "FINAL_CALL" && !reducedMotion) {
-        gavelRef.current.rotation.x = -0.65 + Math.sin(t * 4) * 0.22;
+        gavelRef.current.rotation.x = -0.68 + Math.sin(t * 4.5) * 0.24;
       } else {
         gavelRef.current.rotation.x += (0 - gavelRef.current.rotation.x) * 0.1;
       }
@@ -381,73 +432,98 @@ function StageAndAuctioneer({
 
   return (
     <group position={[0, 0, -0.35]}>
-      {/* Base riser */}
-      <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[1.9, 2.05, 0.32, 48]} />
-        <meshStandardMaterial color="#0e1621" roughness={0.48} metalness={0.45} />
+      <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[1.95, 2.12, 0.36, 48]} />
+        <meshStandardMaterial color="#0b1d45" roughness={0.38} metalness={0.55} />
       </mesh>
-      {/* Gold stage trim */}
-      <mesh position={[0, 0.325, 0]}>
-        <cylinderGeometry args={[1.92, 1.92, 0.03, 48]} />
+      <mesh position={[0, 0.365, 0]}>
+        <cylinderGeometry args={[1.98, 1.98, 0.04, 48]} />
         <meshStandardMaterial
-          color="#eab354"
-          emissive="#eab354"
-          emissiveIntensity={phase === "FINAL_CALL" ? 0.9 : 0.45}
-          roughness={0.25}
-          metalness={0.85}
+          color="#f5c542"
+          emissive="#f5c542"
+          emissiveIntensity={phase === "FINAL_CALL" ? 1.3 : 0.65}
+          roughness={0.2}
+          metalness={0.9}
         />
       </mesh>
-      {/* Top deck */}
-      <mesh position={[0, 0.34, 0]} receiveShadow>
-        <cylinderGeometry args={[1.75, 1.75, 0.02, 48]} />
-        <meshStandardMaterial color="#132030" roughness={0.4} metalness={0.5} />
+      <mesh position={[0, 0.39, 0]} receiveShadow>
+        <cylinderGeometry args={[1.76, 1.76, 0.02, 48]} />
+        <meshStandardMaterial color="#102a5c" roughness={0.32} metalness={0.58} />
       </mesh>
 
       {/* Podium */}
-      <group position={[0, 0.35, 0.35]}>
-        <mesh position={[0, 0.42, 0]} castShadow>
-          <boxGeometry args={[0.88, 0.84, 0.46]} />
-          <meshStandardMaterial color="#1b2636" roughness={0.45} metalness={0.55} />
+      <group position={[0, 0.4, 0.36]}>
+        <mesh position={[0, 0.44, 0]} castShadow>
+          <boxGeometry args={[0.92, 0.88, 0.48]} />
+          <meshStandardMaterial color="#122d63" roughness={0.38} metalness={0.6} />
         </mesh>
-        {/* Front glowing strip */}
-        <mesh position={[0, 0.42, 0.235]}>
-          <boxGeometry args={[0.72, 0.62, 0.02]} />
+        <mesh position={[0, 0.44, 0.245]}>
+          <boxGeometry args={[0.76, 0.66, 0.02]} />
           <meshStandardMaterial
-            color="#0b121b"
+            color="#07132e"
             emissive={isSold ? "#22c55e" : accentColor}
-            emissiveIntensity={isSold ? 0.9 : 0.35}
-            roughness={0.3}
+            emissiveIntensity={isSold ? 1.2 : 0.5}
+            roughness={0.25}
           />
         </mesh>
+        {/* Gold Podium Trim */}
+        <mesh position={[0, 0.885, 0]}>
+          <boxGeometry args={[0.96, 0.04, 0.52]} />
+          <meshStandardMaterial color="#f5c542" metalness={0.9} roughness={0.2} />
+        </mesh>
         {/* Animated Gavel */}
-        <group ref={gavelRef} position={[0.26, 0.88, 0.08]}>
+        <group ref={gavelRef} position={[0.28, 0.94, 0.08]}>
           <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.018, 0.018, 0.32, 12]} />
-            <meshStandardMaterial color="#eab354" roughness={0.28} metalness={0.8} />
+            <cylinderGeometry args={[0.02, 0.02, 0.34, 12]} />
+            <meshStandardMaterial color="#ffe28a" roughness={0.22} metalness={0.88} />
           </mesh>
-          <mesh position={[0, 0, 0.14]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.048, 0.048, 0.16, 16]} />
-            <meshStandardMaterial color="#8c5828" roughness={0.4} metalness={0.3} />
+          <mesh position={[0, 0, 0.15]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.055, 0.055, 0.18, 16]} />
+            <meshStandardMaterial color="#b4741d" roughness={0.32} metalness={0.45} />
           </mesh>
         </group>
       </group>
 
-      {/* Stylized Auctioneer Silhouette */}
-      <group ref={auctioneerRef} position={[0, 0.35, -0.15]}>
-        <mesh position={[0, 0.62, 0]} castShadow>
-          <capsuleGeometry args={[0.17, 0.56, 8, 16]} />
-          <meshStandardMaterial color="#1c2738" roughness={0.75} metalness={0.2} />
+      {/* Auctioneer Figure */}
+      <group ref={auctioneerRef} position={[0, 0.4, -0.15]}>
+        <mesh position={[0, 0.64, 0]} castShadow>
+          <capsuleGeometry args={[0.18, 0.58, 8, 16]} />
+          <meshStandardMaterial color="#173060" roughness={0.68} metalness={0.28} />
         </mesh>
-        <mesh position={[0, 1.24, 0]} castShadow>
-          <sphereGeometry args={[0.145, 18, 18]} />
-          <meshStandardMaterial color="#c99c7c" roughness={0.65} />
+        <mesh position={[0, 1.28, 0]} castShadow>
+          <sphereGeometry args={[0.15, 18, 18]} />
+          <meshStandardMaterial color="#d2a382" roughness={0.6} />
         </mesh>
       </group>
     </group>
   );
 }
 
-/* ── 10 Franchise Desks in Semicircle + Animated Bidding Paddles ─ */
+/* ── 10 Semicircle Franchise Tables with Labeled 3D Bidding Paddles ─ */
+function createPaddleTexture(shortName: string, primary: string): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = primary;
+    ctx.beginPath();
+    ctx.arc(128, 128, 118, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffe28a";
+    ctx.lineWidth = 14;
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 72px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(shortName, 128, 134);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function FranchiseDeskRing({
   userFranchiseId,
   leaderTeamId,
@@ -458,11 +534,11 @@ function FranchiseDeskRing({
   reducedMotion: boolean;
 }) {
   const desks = useMemo(() => {
-    const radiusX = 5.1;
-    const radiusZ = 3.2;
+    const radiusX = 5.15;
+    const radiusZ = 3.25;
     return FRANCHISES_2027.map((team, idx) => {
       const t = idx / (FRANCHISES_2027.length - 1);
-      const angle = Math.PI * 0.12 + t * Math.PI * 0.76;
+      const angle = Math.PI * 0.1 + t * Math.PI * 0.8;
       const x = Math.cos(angle) * radiusX;
       const z = Math.sin(angle) * radiusZ + 0.55;
       const rotY = Math.atan2(-x, -z - 0.35);
@@ -505,75 +581,129 @@ function FranchiseDesk3D({
   const stripMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const paddleRef = useRef<THREE.Group>(null);
   const teamColor = useMemo(() => new THREE.Color(team.colors.primary), [team.colors.primary]);
+  const paddleTex = useMemo(
+    () => createPaddleTexture(team.shortName, team.colors.primary),
+    [team.shortName, team.colors.primary]
+  );
+
+  useEffect(() => () => paddleTex.dispose(), [paddleTex]);
 
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
     const t = state.clock.elapsedTime;
     if (stripMatRef.current) {
-      const target = isLeading ? 2.2 : isUser ? 0.95 + Math.sin(t * 2.5) * 0.2 : 0.28;
-      stripMatRef.current.emissiveIntensity += (target - stripMatRef.current.emissiveIntensity) * (reducedMotion ? 1 : dt * 6);
+      const target = isLeading ? 2.6 : isUser ? 1.15 + Math.sin(t * 2.5) * 0.25 : 0.4;
+      stripMatRef.current.emissiveIntensity +=
+        (target - stripMatRef.current.emissiveIntensity) * (reducedMotion ? 1 : dt * 6);
     }
     if (paddleRef.current) {
-      const targetY = isLeading ? 1.15 : 0.42;
-      paddleRef.current.position.y += (targetY - paddleRef.current.position.y) * (reducedMotion ? 1 : dt * 8);
-      paddleRef.current.scale.setScalar(isLeading ? 1.15 : 0.9);
+      const targetY = isLeading ? 1.32 : 0.48;
+      paddleRef.current.position.y +=
+        (targetY - paddleRef.current.position.y) * (reducedMotion ? 1 : dt * 9);
+      paddleRef.current.rotation.z =
+        isLeading && !reducedMotion ? Math.sin(t * 6) * 0.14 : 0;
+      paddleRef.current.scale.setScalar(isLeading ? 1.28 : 0.92);
     }
   });
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Desk body */}
+      {/* Table body */}
       <mesh position={[0, 0.32, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.05, 0.56, 0.48]} />
-        <meshStandardMaterial color={isUser ? "#1c2838" : "#0e1621"} roughness={0.5} metalness={0.5} />
+        <boxGeometry args={[1.1, 0.58, 0.5]} />
+        <meshStandardMaterial
+          color={isUser ? "#143066" : "#0b1d45"}
+          roughness={0.42}
+          metalness={0.55}
+        />
       </mesh>
-      {/* Desk glowing front fascia */}
-      <mesh position={[0, 0.34, 0.246]}>
-        <boxGeometry args={[0.92, 0.14, 0.02]} />
+      {/* Glowing Team LED Skirt */}
+      <mesh position={[0, 0.34, 0.255]}>
+        <boxGeometry args={[0.96, 0.2, 0.025]} />
         <meshStandardMaterial
           ref={stripMatRef}
           color={team.colors.primary}
           emissive={teamColor}
-          emissiveIntensity={0.3}
-          roughness={0.3}
-          metalness={0.6}
+          emissiveIntensity={0.45}
+          roughness={0.25}
+          metalness={0.55}
         />
       </mesh>
-      {/* Raised team top accent for user */}
+      {/* Gold User Highlight Rim */}
       {isUser && (
-        <mesh position={[0, 0.615, 0]}>
-          <boxGeometry args={[1.08, 0.03, 0.5]} />
+        <mesh position={[0, 0.625, 0]}>
+          <boxGeometry args={[1.14, 0.035, 0.54]} />
           <meshStandardMaterial
-            color="#eab354"
-            emissive="#eab354"
-            emissiveIntensity={0.6}
-            roughness={0.25}
-            metalness={0.85}
+            color="#f5c542"
+            emissive="#f5c542"
+            emissiveIntensity={0.9}
+            roughness={0.2}
+            metalness={0.9}
           />
         </mesh>
       )}
-      {/* Animated Bidding Paddle */}
-      <group ref={paddleRef} position={[0, 0.42, -0.05]}>
-        <mesh position={[0, -0.18, 0]}>
-          <cylinderGeometry args={[0.015, 0.015, 0.36, 8]} />
-          <meshStandardMaterial color="#cbd5e1" metalness={0.8} roughness={0.25} />
+      {/* Tiny seated owners silhouette */}
+      <mesh position={[-0.22, 0.72, -0.18]}>
+        <capsuleGeometry args={[0.08, 0.16, 4, 8]} />
+        <meshStandardMaterial color="#1d3566" roughness={0.8} />
+      </mesh>
+      <mesh position={[0.22, 0.72, -0.18]}>
+        <capsuleGeometry args={[0.08, 0.16, 4, 8]} />
+        <meshStandardMaterial color="#1d3566" roughness={0.8} />
+      </mesh>
+      {/* Labeled 3D Bidding Paddle */}
+      <group ref={paddleRef} position={[0, 0.48, -0.02]}>
+        <mesh position={[0, -0.22, 0]}>
+          <cylinderGeometry args={[0.018, 0.018, 0.44, 8]} />
+          <meshStandardMaterial color="#ffe28a" metalness={0.88} roughness={0.22} />
         </mesh>
-        <mesh position={[0, 0.06, 0]}>
-          <cylinderGeometry args={[0.16, 0.16, 0.035, 20]} />
-          <meshStandardMaterial
-            color={team.colors.primary}
-            emissive={teamColor}
-            emissiveIntensity={isLeading ? 1.8 : 0.25}
-            roughness={0.3}
-            metalness={0.4}
-          />
+        <mesh position={[0, 0.08, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.24, 0.24, 0.038, 28]} />
+          <meshBasicMaterial map={paddleTex} toneMapped={false} />
         </mesh>
       </group>
     </group>
   );
 }
 
-/* ── Instanced Stadium Crowd Tiers ────────────────────────────── */
+/* ── Floating Golden Spotlight Dust Particles ─────────────────── */
+function GoldenDust({ count }: { count: number }) {
+  const ref = useRef<THREE.Points>(null);
+  const positions = useMemo(() => {
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      arr[i * 3] = (Math.sin(i * 19.3) * 0.5) * 14;
+      arr[i * 3 + 1] = 0.6 + (Math.abs(Math.cos(i * 7.1)) * 5.2);
+      arr[i * 3 + 2] = (Math.sin(i * 11.7) * 0.5) * 9 - 0.5;
+    }
+    return arr;
+  }, [count]);
+
+  useFrame((state) => {
+    if (ref.current) {
+      ref.current.rotation.y = state.clock.elapsedTime * 0.02;
+    }
+  });
+
+  if (count <= 0) return null;
+  return (
+    <points ref={ref}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} />
+      </bufferGeometry>
+      <pointsMaterial
+        color="#ffe28a"
+        size={0.075}
+        transparent
+        opacity={0.55}
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </points>
+  );
+}
+
+/* ── Instanced Auditorium Crowd Tiers ─────────────────────────── */
 function InstancedCrowd({
   count,
   tension,
@@ -587,20 +717,19 @@ function InstancedCrowd({
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-
   const seats = useMemo(() => {
     const arr: { x: number; y: number; z: number; phase: number; color: THREE.Color }[] = [];
     for (let i = 0; i < count; i++) {
       const row = i % 4;
       const col = Math.floor(i / 4) / Math.max(1, Math.ceil(count / 4) - 1);
-      const angle = Math.PI * 0.06 + col * Math.PI * 0.88;
-      const radius = 7.4 + row * 1.15;
+      const angle = Math.PI * 0.05 + col * Math.PI * 0.9;
+      const radius = 7.5 + row * 1.15;
       arr.push({
         x: Math.cos(angle) * radius,
-        y: 0.55 + row * 0.55,
-        z: Math.sin(angle) * radius * 0.72 + 1.1,
+        y: 0.55 + row * 0.58,
+        z: Math.sin(angle) * radius * 0.72 + 1.15,
         phase: (i * 1.37) % (Math.PI * 2),
-        color: new THREE.Color().setHSL(0.58 + (i % 5) * 0.02, 0.16, 0.14 + (i % 3) * 0.04),
+        color: new THREE.Color().setHSL(0.61 + (i % 4) * 0.015, 0.35, 0.18 + (i % 3) * 0.045),
       });
     }
     return arr;
@@ -624,8 +753,8 @@ function InstancedCrowd({
     const mesh = meshRef.current;
     if (!mesh || reducedMotion) return;
     const t = state.clock.elapsedTime;
-    const excitement = isSold ? 0.18 : (tension / 100) * 0.06;
-    const speed = isSold ? 9 : 1.8 + (tension / 100) * 2.5;
+    const excitement = isSold ? 0.2 : (tension / 100) * 0.06;
+    const speed = isSold ? 9.5 : 1.9 + (tension / 100) * 2.4;
     for (let i = 0; i < seats.length; i++) {
       const s = seats[i];
       dummy.position.set(s.x, s.y + Math.abs(Math.sin(t * speed + s.phase)) * excitement, s.z);
@@ -638,73 +767,65 @@ function InstancedCrowd({
 
   return (
     <instancedMesh ref={meshRef} args={[undefined, undefined, count]}>
-      <capsuleGeometry args={[0.13, 0.28, 4, 8]} />
-      <meshStandardMaterial roughness={0.88} metalness={0.1} />
+      <capsuleGeometry args={[0.14, 0.3, 4, 8]} />
+      <meshStandardMaterial roughness={0.82} metalness={0.14} />
     </instancedMesh>
   );
 }
 
-/* ── Volumetric-Style Spotlight Cones ─────────────────────────── */
+/* ── Volumetric Spotlight Cones ───────────────────────────────── */
 function SpotlightBeams({ accentColor, tension, isSold }: { accentColor: string; tension: number; isSold: boolean }) {
   const beamL = useRef<THREE.Mesh>(null);
   const beamR = useRef<THREE.Mesh>(null);
+  const beamC = useRef<THREE.Mesh>(null);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
-    if (beamL.current) beamL.current.rotation.z = -0.35 + Math.sin(t * 0.4) * 0.1;
-    if (beamR.current) beamR.current.rotation.z = 0.35 - Math.sin(t * 0.4 + 1) * 0.1;
+    if (beamL.current) beamL.current.rotation.z = -0.34 + Math.sin(t * 0.42) * 0.12;
+    if (beamR.current) beamR.current.rotation.z = 0.34 - Math.sin(t * 0.42 + 1) * 0.12;
+    if (beamC.current) beamC.current.rotation.x = 0.12 + Math.sin(t * 0.3) * 0.05;
   });
 
-  const opacity = 0.04 + (tension / 100) * 0.045 + (isSold ? 0.05 : 0);
+  const opacity = 0.055 + (tension / 100) * 0.05 + (isSold ? 0.06 : 0);
 
   return (
     <group>
-      <mesh ref={beamL} position={[-3.4, 4.6, -1.2]}>
-        <coneGeometry args={[2.1, 8.5, 24, 1, true]} />
-        <meshBasicMaterial
-          color={isSold ? "#4ade80" : accentColor}
-          transparent
-          opacity={opacity}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          blending={THREE.AdditiveBlending}
-        />
+      <mesh ref={beamL} position={[-3.6, 4.9, -1.3]}>
+        <coneGeometry args={[2.2, 9.2, 24, 1, true]} />
+        <meshBasicMaterial color={isSold ? "#4ade80" : accentColor} transparent opacity={opacity} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
       </mesh>
-      <mesh ref={beamR} position={[3.4, 4.6, -1.2]}>
-        <coneGeometry args={[2.1, 8.5, 24, 1, true]} />
-        <meshBasicMaterial
-          color="#eab354"
-          transparent
-          opacity={opacity}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          blending={THREE.AdditiveBlending}
-        />
+      <mesh ref={beamR} position={[3.6, 4.9, -1.3]}>
+        <coneGeometry args={[2.2, 9.2, 24, 1, true]} />
+        <meshBasicMaterial color="#f5c542" transparent opacity={opacity} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
+      </mesh>
+      <mesh ref={beamC} position={[0, 5.2, -0.5]}>
+        <coneGeometry args={[1.9, 8.8, 24, 1, true]} />
+        <meshBasicMaterial color="#fff7df" transparent opacity={opacity * 0.65} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
       </mesh>
     </group>
   );
 }
 
-/* ── Instanced Sold Confetti Celebration ──────────────────────── */
+/* ── Gold + Team Confetti Celebration ─────────────────────────── */
 function ConfettiBurst({ active, count, accentColor }: { active: boolean; count: number; accentColor: string }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const startRef = useRef(0);
 
   const particles = useMemo(() => {
-    const gold = new THREE.Color("#eab354");
+    const gold = new THREE.Color("#f5c542");
     const green = new THREE.Color("#4ade80");
     const team = new THREE.Color(accentColor);
     return Array.from({ length: count }, (_, i) => ({
-      x: (Math.sin(i * 12.9898) * 43758.5453 % 1) * 6,
-      y: 3.2 + (Math.abs(Math.sin(i * 78.233)) * 3.8),
-      z: (Math.cos(i * 45.164) * 23421.631 % 1) * 4,
-      vx: Math.sin(i * 3.1) * 0.018,
+      x: ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 6.5,
+      y: 3.4 + Math.abs(Math.sin(i * 78.233)) * 3.8,
+      z: ((Math.cos(i * 45.164) * 23421.631) % 1) * 4,
+      vx: Math.sin(i * 3.1) * 0.02,
       vy: -0.015 - Math.abs(Math.cos(i * 5.7)) * 0.025,
-      vz: Math.cos(i * 2.9) * 0.018,
+      vz: Math.cos(i * 2.9) * 0.02,
       rx: i * 0.5,
       ry: i * 0.3,
-      scale: 0.05 + (i % 4) * 0.015,
+      scale: 0.055 + (i % 4) * 0.015,
       color: i % 3 === 0 ? gold : i % 3 === 1 ? green : team,
     }));
   }, [count, accentColor]);
@@ -718,14 +839,13 @@ function ConfettiBurst({ active, count, accentColor }: { active: boolean; count:
     if (!mesh || !active) return;
     const elapsed = (performance.now() - startRef.current) / 1000;
     if (elapsed > 4.2) return;
-
     particles.forEach((p, i) => {
       dummy.position.set(
-        p.x + p.vx * elapsed * 45,
-        Math.max(0.05, p.y + p.vy * elapsed * 45 - 0.16 * elapsed * elapsed),
-        p.z + p.vz * elapsed * 45
+        p.x + p.vx * elapsed * 46,
+        Math.max(0.05, p.y + p.vy * elapsed * 46 - 0.16 * elapsed * elapsed),
+        p.z + p.vz * elapsed * 46
       );
-      dummy.rotation.set(p.rx + elapsed * 3, p.ry + elapsed * 2.2, 0);
+      dummy.rotation.set(p.rx + elapsed * 3.2, p.ry + elapsed * 2.4, 0);
       dummy.scale.setScalar(p.scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
@@ -736,16 +856,15 @@ function ConfettiBurst({ active, count, accentColor }: { active: boolean; count:
   });
 
   if (!active) return null;
-
   return (
     <instancedMesh ref={meshRef} args={[undefined, undefined, count]}>
       <boxGeometry args={[1, 0.25, 0.6]} />
-      <meshStandardMaterial roughness={0.35} metalness={0.75} />
+      <meshStandardMaterial roughness={0.3} metalness={0.85} />
     </instancedMesh>
   );
 }
 
-/* ── Main Lighting Rig ────────────────────────────────────────── */
+/* ── Main Broadcast Lighting Rig ──────────────────────────────── */
 function LightingRig({
   tension,
   accentColor,
@@ -761,29 +880,29 @@ function LightingRig({
 
   useFrame(() => {
     if (spotRef.current) {
-      const intensity = 6 + (tension / 100) * 6 + (isSold ? 4 : 0);
+      const intensity = 9 + (tension / 100) * 7 + (isSold ? 5 : 0);
       spotRef.current.intensity += (intensity - spotRef.current.intensity) * 0.08;
     }
   });
 
   return (
     <>
-      <ambientLight intensity={0.38} color="#9bb2c9" />
-      <hemisphereLight args={["#dbeafe", "#070d14", 0.55]} />
+      <ambientLight intensity={0.48} color="#9ec5ff" />
+      <hemisphereLight args={["#dbeafe", "#07142e", 0.72]} />
       <spotLight
         ref={spotRef}
-        position={[0, 8.5, 2.2]}
-        angle={0.55}
-        penumbra={0.65}
-        intensity={8}
-        color={isSold ? "#bbf7d0" : "#ffecd2"}
+        position={[0, 8.8, 2.5]}
+        angle={0.58}
+        penumbra={0.62}
+        intensity={10}
+        color={isSold ? "#bbf7d0" : "#fff1d0"}
         castShadow={shadows}
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
       />
-      <pointLight position={[-6, 3.8, 1.5]} intensity={3.5} color={accentColor} distance={16} decay={2} />
-      <pointLight position={[6, 3.8, 1.5]} intensity={3.0} color="#eab354" distance={16} decay={2} />
-      <pointLight position={[0, 2.2, 4.5]} intensity={1.8} color="#cbd5e1" distance={14} decay={2} />
+      <pointLight position={[-6.2, 4.0, 1.5]} intensity={4.8} color={accentColor} distance={18} decay={2} />
+      <pointLight position={[6.2, 4.0, 1.5]} intensity={4.2} color="#f5c542" distance={18} decay={2} />
+      <pointLight position={[0, 2.6, 5.0]} intensity={2.6} color="#93c5fd" distance={16} decay={2} />
     </>
   );
 }
@@ -794,8 +913,9 @@ export function Scene3D(props: Scene3DProps) {
   const preset = QUALITY_PRESETS[props.quality ?? "HIGH"];
   const leaderTeam = resolveLeaderTeam(props.highestBidder, props.userFranchiseId);
   const leaderIndex = leaderTeam ? FRANCHISES_2027.findIndex((t) => t.id === leaderTeam.id) : -1;
-  const activeAccent = leaderTeam?.colors.primary ?? props.accentColor ?? "#eab354";
-  const activeShot: CameraShot = props.shot ?? (props.isSold ? "HAMMER_SOLD" : props.phase === "FINAL_CALL" ? "FINAL_CALL" : "WIDE_ROOM");
+  const activeAccent = leaderTeam?.colors.primary ?? props.accentColor ?? "#f5c542";
+  const activeShot: CameraShot =
+    props.shot ?? (props.isSold ? "HAMMER_SOLD" : props.phase === "FINAL_CALL" ? "FINAL_CALL" : "WIDE_ROOM");
 
   if (contextLost) {
     return (
@@ -804,7 +924,7 @@ export function Scene3D(props: Scene3DProps) {
           position: "absolute",
           inset: 0,
           background:
-            "radial-gradient(circle at 50% 40%, rgba(234,179,84,0.16), transparent 55%), #05080c",
+            "radial-gradient(circle at 50% 40%, rgba(245,197,66,0.2), transparent 55%), #061430",
         }}
         aria-hidden="true"
       />
@@ -815,13 +935,13 @@ export function Scene3D(props: Scene3DProps) {
     <Canvas
       shadows={preset.shadows}
       dpr={preset.dpr}
-      camera={{ position: [0, 4.4, 9.0], fov: 44, near: 0.1, far: 60 }}
+      camera={{ position: [0, 4.45, 9.2], fov: 44, near: 0.1, far: 65 }}
       gl={{
         antialias: true,
         alpha: true,
         powerPreference: "high-performance",
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.15,
+        toneMappingExposure: 1.22,
       }}
       style={{ background: "transparent" }}
       onCreated={({ gl }) => {
@@ -844,6 +964,7 @@ export function Scene3D(props: Scene3DProps) {
         isSold={props.isSold}
         shadows={preset.shadows}
       />
+      <OverheadTruss accentColor={activeAccent} isSold={props.isSold} />
       <ArenaFloor accentColor={activeAccent} isSold={props.isSold} />
       <StageAndAuctioneer
         phase={props.phase}
@@ -851,7 +972,7 @@ export function Scene3D(props: Scene3DProps) {
         accentColor={activeAccent}
         reducedMotion={reducedMotion}
       />
-      <LedBackdropWall
+      <GrandLedStageWall
         phase={props.phase}
         currentBid={props.currentBid}
         leaderTeam={leaderTeam}
@@ -870,19 +991,12 @@ export function Scene3D(props: Scene3DProps) {
         isSold={props.isSold}
         reducedMotion={reducedMotion}
       />
+      <GoldenDust count={preset.dustCount} />
       {preset.enableBeams && (
-        <SpotlightBeams
-          accentColor={activeAccent}
-          tension={props.tension}
-          isSold={props.isSold}
-        />
+        <SpotlightBeams accentColor={activeAccent} tension={props.tension} isSold={props.isSold} />
       )}
-      <ConfettiBurst
-        active={props.isSold}
-        count={preset.confettiCount}
-        accentColor={activeAccent}
-      />
-      <fog attach="fog" args={["#05080c", 10, 24]} />
+      <ConfettiBurst active={props.isSold} count={preset.confettiCount} accentColor={activeAccent} />
+      <fog attach="fog" args={["#061430", 12, 26]} />
     </Canvas>
   );
 }

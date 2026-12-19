@@ -406,6 +406,30 @@ export default function AuctionScreen() {
   const bidCount = bidCountForCurrent(auction);
   const moments = auctionMoments(auction);
   const currentTarget = onboarding.targets.find((target) => target.playerId === current.playerId);
+  const currentBidActors = auction.events
+    .filter((event) => event.playerId === current.playerId && event.type === "bid" && event.actor)
+    .map((event) =>
+      event.actor === "YOU" ? auction.userFranchiseId : event.actor ?? ""
+    );
+  const recentRivals = [...new Set(currentBidActors.slice(-4).reverse())].slice(0, 2);
+  const isBidWar = bidCount >= 3 && recentRivals.length === 2;
+  const bidWarLabels = recentRivals.map(
+    (id) => FRANCHISES.find((f) => f.id === id || f.shortName === id)?.shortName ?? id
+  );
+  const fairValueRatio =
+    current.valuation.fairValue > 0 && auction.currentBid > 0
+      ? auction.currentBid / current.valuation.fairValue
+      : 0;
+  const valueBadgeText =
+    auction.currentBid === 0
+      ? `FAIR ${formatCr(current.valuation.fairValue)}`
+      : fairValueRatio <= 0.85
+        ? `VALUE BUY (${formatCr(current.valuation.fairValue)})`
+        : fairValueRatio <= 1.1
+          ? `FAIR ZONE (${formatCr(current.valuation.fairValue)})`
+          : `OVERPAY +${Math.round((fairValueRatio - 1) * 100)}%`;
+  const valueMeterPct =
+    auction.currentBid === 0 ? 12 : Math.min(100, Math.round(fairValueRatio * 68));
   const leaderTeam = auction.highestBidder
     ? FRANCHISES.find(
         (f) =>
@@ -817,6 +841,11 @@ export default function AuctionScreen() {
               <div className="shot-badge">
                 <Eye size={13} /> {cameraShot.replaceAll("_", " ")}
               </div>
+              {isBidWar && auction.phase === "BIDDING" && (
+                <div className="bid-war-banner">
+                  <Flame size={14} /> {bidWarLabels[0]} VS {bidWarLabels[1]} • BID WAR
+                </div>
+              )}
               <div className="tension-meter">
                 <span>
                   <Flame size={12} /> HEAT
@@ -828,7 +857,7 @@ export default function AuctionScreen() {
               </div>
             </div>
 
-            {/* Floating Broadcast Player Showcase Card */}
+            {/* Authentic Slanted IPL Broadcast Player Lower-Third */}
             <div className="stage-player-showcase" key={current.playerId}>
               <div
                 className="broadcast-player-card"
@@ -845,7 +874,7 @@ export default function AuctionScreen() {
                 <div className="bpc-head">
                   <PlayerPortrait
                     player={current}
-                    size={54}
+                    size={58}
                     teamId={team.id}
                     showRating
                   />
@@ -855,17 +884,18 @@ export default function AuctionScreen() {
                     </div>
                     <h2>{current.identity.name}</h2>
                     <p>
-                      {current.identity.nationality} • Age {current.identity.age}
+                      {current.identity.nationality} • Age {current.identity.age} • Base{" "}
+                      {formatCr(current.auctionData.basePrice ?? 1)}
                     </p>
                   </div>
                 </div>
                 <div className="bpc-stats">
                   <div className="bpc-stat">
-                    <span>MATCHES</span>
+                    <span>MAT</span>
                     <strong>{current.realData.iplMatches}</strong>
                   </div>
                   <div className="bpc-stat">
-                    <span>{current.role.primary === "BOWL" ? "WICKETS" : "RUNS"}</span>
+                    <span>{current.role.primary === "BOWL" ? "WKTS" : "RUNS"}</span>
                     <strong>
                       {current.role.primary === "BOWL"
                         ? current.realData.wickets
@@ -873,21 +903,40 @@ export default function AuctionScreen() {
                     </strong>
                   </div>
                   <div className="bpc-stat">
-                    <span>{current.role.primary === "BOWL" ? "ECON" : "SR"}</span>
+                    <span>{current.role.primary === "BOWL" ? "ECON" : "AVG"}</span>
                     <strong>
                       {current.role.primary === "BOWL"
                         ? current.realData.economy ?? "—"
+                        : current.realData.battingAverage ?? "—"}
+                    </strong>
+                  </div>
+                  <div className="bpc-stat">
+                    <span>{current.role.primary === "BOWL" ? "BEST" : "SR"}</span>
+                    <strong>
+                      {current.role.primary === "BOWL"
+                        ? current.realData.bestBowling ?? "—"
                         : current.realData.strikeRate ?? "—"}
                     </strong>
                   </div>
                 </div>
-                <div className="bpc-footer">
-                  <span className="bpc-base">
-                    BASE <b>{formatCr(current.auctionData.basePrice ?? 1)}</b>
-                  </span>
-                  <span className="bpc-fair">
-                    FAIR {formatCr(current.valuation.fairValue)}
-                  </span>
+                <div className="value-meter">
+                  <div className="value-meter-top">
+                    <span>MARKET VALUE</span>
+                    <strong
+                      className={
+                        auction.currentBid > 0 && fairValueRatio <= 0.85
+                          ? "is-steal"
+                          : fairValueRatio > 1.1
+                            ? "is-over"
+                            : ""
+                      }
+                    >
+                      {valueBadgeText}
+                    </strong>
+                  </div>
+                  <div className="value-track">
+                    <i style={{ width: `${valueMeterPct}%` }} />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1072,9 +1121,9 @@ export default function AuctionScreen() {
                 <button
                   className="bid-primary"
                   disabled={!canBid || peerResponsePending}
-                  onClick={() => act(() => bid(), `Bid placed at ${formatCr(nextBid)}`)}
+                  onClick={() => act(() => bid(), `Paddle raised at ${formatCr(nextBid)}`)}
                 >
-                  <Gavel size={17} /> BID {formatCr(nextBid)}
+                  <Gavel size={18} /> RAISE PADDLE • {formatCr(nextBid)}
                 </button>
                 <button
                   className="pass-button"
@@ -2155,21 +2204,31 @@ export function WarRoomScreen() {
     WK: "Wicketkeeper",
   };
   const ready = targets.length >= 2;
+  const roleCandidates = sessionPlayers
+    .filter(
+      (player) =>
+        player.role.primary === selectedRole &&
+        !targets.some((target) => target.playerId === player.playerId)
+    )
+    .slice(0, 9);
+  function addSpecificTarget(playerId: string) {
+    const candidate = sessionPlayers.find((p) => p.playerId === playerId);
+    if (!candidate || targets.some((t) => t.playerId === playerId)) return;
+    setTargets([
+      ...targets,
+      {
+        playerId: candidate.playerId,
+        priority: targets.length === 0 ? "A" : "B",
+        maxBid: candidate.valuation.fairValue,
+      },
+    ]);
+  }
   function addTarget(role: string) {
     const candidate = sessionPlayers.find(
       (player) =>
         player.role.primary === role && !targets.some((target) => target.playerId === player.playerId)
     );
-    if (candidate) {
-      setTargets([
-        ...targets,
-        {
-          playerId: candidate.playerId,
-          priority: targets.length === 0 ? "A" : "B",
-          maxBid: candidate.valuation.fairValue,
-        },
-      ]);
-    }
+    if (candidate) addSpecificTarget(candidate.playerId);
   }
   function removeTarget(playerId: string) {
     setTargets(targets.filter((target) => target.playerId !== playerId));
@@ -2292,8 +2351,25 @@ export function WarRoomScreen() {
               })}
             </div>
             <button className="add-target-button" onClick={() => addTarget(selectedRole)}>
-              <Target size={15} /> ADD {roleLabels[selectedRole].toUpperCase()} TARGET
+              <Target size={15} /> AUTO-ADD TOP {roleLabels[selectedRole].toUpperCase()}
             </button>
+            <div className="war-pool-grid" aria-label={`Available ${roleLabels[selectedRole]} targets`}>
+              {roleCandidates.map((candidate) => (
+                <button
+                  type="button"
+                  key={candidate.playerId}
+                  className="war-candidate"
+                  onClick={() => addSpecificTarget(candidate.playerId)}
+                >
+                  <PlayerPortrait player={candidate} size={32} />
+                  <div>
+                    <strong>{candidate.identity.shortName}</strong>
+                    <small>OVR {candidate.simulationData.overall} • {candidate.auctionData.nationalityStatus === "OVERSEAS" ? "OS" : "IND"}</small>
+                  </div>
+                  <b>{formatCr(candidate.valuation.fairValue)}</b>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>
