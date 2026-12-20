@@ -371,11 +371,17 @@ function ArenaFloor({ accentColor, isSold }: { accentColor: string; isSold: bool
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0.8]} receiveShadow>
         <circleGeometry args={[15, 72]} />
-        <meshStandardMaterial color="#06122e" roughness={0.34} metalness={0.55} />
+        <meshStandardMaterial
+          color="#06122e"
+          roughness={0.22}
+          metalness={0.62}
+          transparent
+          opacity={0.42}
+        />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, -0.35]}>
-        <ringGeometry args={[2.08, 2.2, 64]} />
-        <meshBasicMaterial color="#f5c542" transparent opacity={0.72} />
+        <ringGeometry args={[2.08, 2.22, 64]} />
+        <meshBasicMaterial color="#f5c542" transparent opacity={0.84} />
       </mesh>
       <mesh ref={pulseRingRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0.65]}>
         <ringGeometry args={[4.42, 4.54, 64]} />
@@ -996,7 +1002,7 @@ export function Scene3D(props: Scene3DProps) {
         <SpotlightBeams accentColor={activeAccent} tension={props.tension} isSold={props.isSold} />
       )}
       <ConfettiBurst active={props.isSold} count={preset.confettiCount} accentColor={activeAccent} />
-      <fog attach="fog" args={["#061430", 12, 26]} />
+      <fog attach="fog" args={["#061430", 16, 36]} />
     </Canvas>
   );
 }

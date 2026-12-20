@@ -23,7 +23,9 @@ describe("IPL 2027 player dataset", () => {
       expect(player.realData.dataStatus).toBe(player.provenance.stats);
       expect(player.dataQuality?.historicalStats).toBe(player.provenance.stats);
       expect(player.dataQuality?.auctionTerms).toBe("PROJECTED");
-      if (player.provenance.stats === "SIMULATION_GENERATED") expect(player.assets.portrait.kind).toBe("GENERATED");
+      if (player.provenance.stats === "SIMULATION_GENERATED" && player.assets.portrait.kind === "LOCAL") {
+        expect(player.assets.portrait.sourceRef).toBe("wikimedia-commons-cc");
+      }
     });
   });
 
@@ -38,8 +40,8 @@ describe("IPL 2027 player dataset", () => {
       projectedStatSnapshots: PLAYERS_2027.length,
       verifiedAuctionTerms: 0,
       verifiedAvailability: 0,
-      licensedPortraits: 0,
-      generatedPortraits: PLAYERS_2027.length,
+      licensedPortraits: 54,
+      generatedPortraits: PLAYERS_2027.length - 54,
       unresolvedSourceRefs: []
     });
   });

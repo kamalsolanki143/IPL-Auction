@@ -1,6 +1,5 @@
-import { RulesScreen } from "@/components/screens/AuctionScreen";
-import { RouteGuard } from "@/components/navigation/RouteGuard";
+import { LiveRulesScreen } from "@/components/live/LiveRulesScreen";
 
 export default function RulesPage() {
-  return <RouteGuard><RulesScreen /></RouteGuard>;
+  return <LiveRulesScreen />;
 }

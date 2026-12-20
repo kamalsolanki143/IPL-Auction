@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Outfit, Barlow_Condensed, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
+import "./landing.css";
+import "./live-console.css";
 import "./phase-one.css";
 import "./phase-two.css";
 
@@ -29,35 +31,35 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://ipl-auction.vercel.app"),
   title: {
-    default: "IPL Auction Simulator 2027",
-    template: "%s | IPL Auction Simulator",
+    default: "IPL 2028 Mega Auction — Live College Event Console",
+    template: "%s | IPL 2028 Auction Console",
   },
   description:
-    "Build a championship IPL squad one bid at a time. Broadcast-grade 3D auction simulation with intelligent AI rivals, real-time bidding tension, and full squad telemetry.",
-  keywords: ["IPL", "auction", "simulator", "cricket", "fantasy", "2027", "T20", "franchise"],
-  authors: [{ name: "IPL Auction Simulator" }],
-  creator: "IPL Auction Simulator",
+    "Season 21 Mega Auction broadcast console for live college events. Auctioneer-controlled official IPL slab bidding, 3-2-1 call countdown, uniform ₹50–200 Cr purses, set-wise player cards, and offline auto-save.",
+  keywords: ["IPL", "2028", "Season 21", "mega auction", "college event", "auctioneer console", "cricket"],
+  authors: [{ name: "IPL 2028 Auction Console" }],
+  creator: "IPL 2028 Auction Console",
   openGraph: {
     type: "website",
     locale: "en_IN",
     url: "https://ipl-auction.vercel.app",
-    siteName: "IPL Auction Simulator 2027",
-    title: "IPL Auction Simulator 2027",
+    siteName: "IPL 2028 Mega Auction Console",
+    title: "IPL 2028 Mega Auction — Live College Event Console",
     description:
-      "Build a championship IPL squad one bid at a time. Broadcast-grade 3D auction simulation with intelligent AI rivals.",
+      "Season 21 Mega Auction broadcast desk with real player portraits, country flags, official auto-increment slabs, and manual 3-2-1 hammer countdown.",
     images: [
       {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "IPL Auction Simulator 2027",
+        alt: "IPL 2028 Mega Auction Console",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "IPL Auction Simulator 2027",
-    description: "Build a championship IPL squad one bid at a time.",
+    title: "IPL 2028 Mega Auction — Live College Event Console",
+    description: "Broadcast-grade live auctioneer console for college IPL events.",
     images: ["/og-image.png"],
   },
   robots: {

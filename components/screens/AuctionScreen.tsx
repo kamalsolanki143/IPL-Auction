@@ -62,6 +62,7 @@ import {
 import { useGameStore } from "@/stores/gameStore";
 import { setupDefaults, useOnboardingStore } from "@/stores/onboardingStore";
 import { PlayerPortrait } from "@/components/auction/PlayerPortrait";
+import { CountryFlag, countryShortCode } from "@/components/ui/CountryFlag";
 import {
   bidderRoster,
   currentPlayerFor,
@@ -538,9 +539,15 @@ export default function AuctionScreen() {
                   className="squad-item"
                   onClick={() => setSelectedPlayer(player.playerId)}
                 >
-                  <div className="squad-item-name">
-                    <strong>{player.identity.shortName}</strong>
-                    <small>{roleLabel(player.role.primary)}</small>
+                  <div className="squad-item-left">
+                    <PlayerPortrait player={player} size={34} />
+                    <div className="squad-item-name">
+                      <strong>{player.identity.shortName}</strong>
+                      <small>
+                        <CountryFlag country={player.identity.nationality} size={13} />
+                        {countryShortCode(player.identity.nationality)} • {player.role.primary}
+                      </small>
+                    </div>
                   </div>
                   <b>{soldInfo ? formatCr(soldInfo.price) : "—"}</b>
                 </button>
@@ -624,12 +631,13 @@ export default function AuctionScreen() {
                 onClick={() => setSelectedPlayer(p.playerId)}
                 role="listitem"
               >
-                <PlayerPortrait player={p} size={34} />
+                <PlayerPortrait player={p} size={38} showFlag />
                 <div className="player-row-info">
-                  <strong>{p.identity.shortName}</strong>
+                  <strong>{p.identity.name}</strong>
                   <small>
-                    {p.role.primary} <span>•</span>{" "}
-                    {soldInfo ? `Sold ${soldInfo.actor}` : p.identity.nationality}
+                    <CountryFlag country={p.identity.nationality} size={12} />
+                    <span>{countryShortCode(p.identity.nationality)}</span> • {p.role.primary}{" "}
+                    <span>•</span> {soldInfo ? `Sold ${soldInfo.actor}` : p.auctionData.cappedStatus}
                   </small>
                 </div>
                 <div className="player-row-rating">
@@ -872,21 +880,44 @@ export default function AuctionScreen() {
                 }}
               >
                 <div className="bpc-head">
-                  <PlayerPortrait
-                    player={current}
-                    size={58}
-                    teamId={team.id}
-                    showRating
-                  />
+                  <div className="bpc-portrait-frame">
+                    <PlayerPortrait
+                      player={current}
+                      size={92}
+                      teamId={team.id}
+                      showRating
+                      showRoleBadge
+                    />
+                  </div>
                   <div className="bpc-title">
-                    <div className="bpc-kicker">
-                      {current.auctionData.nationalityStatus} • {roleLabel(current.role.primary)}
+                    <div className="bpc-kicker-row">
+                      <span className="bpc-kicker">
+                        LOT {String(auction.currentIndex + 1).padStart(2, "0")} •{" "}
+                        {current.auctionData.cappedStatus}
+                      </span>
+                      <span className="bpc-kicker is-role">
+                        {roleLabel(current.role.primary)}
+                      </span>
                     </div>
-                    <h2>{current.identity.name}</h2>
-                    <p>
-                      {current.identity.nationality} • Age {current.identity.age} • Base{" "}
-                      {formatCr(current.auctionData.basePrice ?? 1)}
-                    </p>
+                    <div className="bpc-nametag">
+                      <h2>{current.identity.name}</h2>
+                    </div>
+                    <div className="bpc-country-row">
+                      <span
+                        className={`country-pill ${
+                          current.auctionData.nationalityStatus === "OVERSEAS"
+                            ? "is-overseas"
+                            : ""
+                        }`}
+                      >
+                        <CountryFlag country={current.identity.nationality} size={16} />
+                        {current.identity.nationality}
+                      </span>
+                      <span className="bpc-meta-line">
+                        AGE {current.identity.age} • BASE{" "}
+                        {formatCr(current.auctionData.basePrice ?? 1)}
+                      </span>
+                    </div>
                   </div>
                 </div>
                 <div className="bpc-stats">
@@ -1232,15 +1263,29 @@ export default function AuctionScreen() {
                   <X size={16} />
                 </button>
                 <div className="drawer-head">
-                  <PlayerPortrait player={selected} size={68} showRating />
-                  <div>
+                  <div className="drawer-portrait-frame">
+                    <PlayerPortrait player={selected} size={92} showRating showRoleBadge />
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="eyebrow">
                       PLAYER INTEL <span className="verified">{disclosure.label.toUpperCase()}</span>
                     </div>
                     <h2>{selected.identity.name}</h2>
                     <p>
-                      {roleLabel(selected.role.primary)} • {selected.identity.nationality} • Age{" "}
-                      {selected.identity.age}
+                      <span
+                        className={`country-pill ${
+                          selected.auctionData.nationalityStatus === "OVERSEAS"
+                            ? "is-overseas"
+                            : ""
+                        }`}
+                      >
+                        <CountryFlag country={selected.identity.nationality} size={15} />
+                        {selected.identity.nationality}
+                      </span>
+                      <span>
+                        {roleLabel(selected.role.primary)} • {selected.auctionData.cappedStatus} • Age{" "}
+                        {selected.identity.age}
+                      </span>
                     </p>
                   </div>
                 </div>
@@ -1531,20 +1576,38 @@ function ReportCardBody({
         </div>
       </div>
 
-      {result.squad.length > 0 && (
+      {auction.userSquad.length > 0 && (
         <div className="report-squad-list">
           <div className="timeline-title">
-            <Users size={13} /> YOUR FINAL SQUAD ({result.squad.length})
+            <Users size={13} /> YOUR FINAL SQUAD ({auction.userSquad.length})
           </div>
-          {result.squad.map((p, idx) => (
-            <div className="report-squad-row" key={`${p.name}-${idx}`}>
-              <span>
-                <strong>{p.name}</strong>
-                <small>{p.role}</small>
-              </span>
-              <b>{formatCr(p.price)}</b>
-            </div>
-          ))}
+          {auction.userSquad.map((playerId, idx) => {
+            const player = PLAYERS.find((item) => item.playerId === playerId);
+            const soldEvent = auction.events.find(
+              (event) => event.playerId === playerId && event.type === "sold"
+            );
+            const price = soldEvent?.price ?? 0;
+            return (
+              <div className="report-squad-row" key={`${playerId}-${idx}`}>
+                <div className="report-squad-left">
+                  {player && <PlayerPortrait player={player} size={36} />}
+                  <div>
+                    <strong>{player?.identity.name ?? playerId}</strong>
+                    <span className="report-squad-meta">
+                      {player && (
+                        <>
+                          <CountryFlag country={player.identity.nationality} size={13} />
+                          {countryShortCode(player.identity.nationality)} •
+                        </>
+                      )}{" "}
+                      {player ? roleLabel(player.role.primary) : "PLAYER"}
+                    </span>
+                  </div>
+                </div>
+                <b>{formatCr(price)}</b>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -2330,12 +2393,13 @@ export function WarRoomScreen() {
                 const player = sessionPlayers.find((item) => item.playerId === target.playerId);
                 return player ? (
                   <div className="target-row" key={target.playerId}>
-                    <PlayerPortrait player={player} size={38} />
+                    <PlayerPortrait player={player} size={42} showFlag />
                     <div className="target-row-copy">
-                      <strong>{player.identity.shortName}</strong>
+                      <strong>{player.identity.name}</strong>
                       <small>
-                        {roleLabel(player.role.primary)} <span>•</span> Priority{" "}
-                        {target.priority}
+                        <CountryFlag country={player.identity.nationality} size={13} />
+                        {player.identity.nationality} <span>•</span> {roleLabel(player.role.primary)}{" "}
+                        <span>•</span> P{target.priority}
                       </small>
                     </div>
                     <b>{formatCr(target.maxBid)}</b>
@@ -2361,10 +2425,14 @@ export function WarRoomScreen() {
                   className="war-candidate"
                   onClick={() => addSpecificTarget(candidate.playerId)}
                 >
-                  <PlayerPortrait player={candidate} size={32} />
+                  <PlayerPortrait player={candidate} size={40} showFlag />
                   <div>
-                    <strong>{candidate.identity.shortName}</strong>
-                    <small>OVR {candidate.simulationData.overall} • {candidate.auctionData.nationalityStatus === "OVERSEAS" ? "OS" : "IND"}</small>
+                    <strong>{candidate.identity.name}</strong>
+                    <small>
+                      <CountryFlag country={candidate.identity.nationality} size={12} />
+                      {countryShortCode(candidate.identity.nationality)} • OVR{" "}
+                      {candidate.simulationData.overall}
+                    </small>
                   </div>
                   <b>{formatCr(candidate.valuation.fairValue)}</b>
                 </button>

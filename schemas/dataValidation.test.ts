@@ -29,7 +29,8 @@ describe("player data validation", () => {
     expect(playerInitials("  Jasprit Bumrah  ")).toBe("JB");
     expect(playerInitials("Gill")).toBe("GI");
     expect(playerAccent(player.playerId)).toBe(playerAccent(player.playerId));
-    expect(portraitForPlayer(player).asset).toEqual(generatedPortraitAsset(player.identity.name));
+    expect(portraitForPlayer(player).asset.kind).toBe("LOCAL");
+    expect(portraitForPlayer(player).asset.src).toBe("/assets/players/shubman-gill.jpg");
     expect(isSafePortraitSource("/assets/players/jasprit-bumrah.webp", "LOCAL")).toBe(true);
     expect(isSafePortraitSource("http://example.com/image.jpg", "REMOTE")).toBe(false);
     expect(isSafePortraitSource("https://example.com/image.jpg", "REMOTE")).toBe(true);
@@ -57,8 +58,8 @@ describe("player data validation", () => {
     expect(playerDataDisclosure(player)).toMatchObject({ status: "PROJECTED", label: "Simulation inputs" });
     expect(playerFactDisclosure(player, "identity")).toMatchObject({ status: "CURATED", label: "Curated identity" });
     expect(playerFactDisclosure(player, "auctionTerms")).toMatchObject({ status: "PROJECTED", label: "Projected auction terms" });
-    expect(playerFactDisclosure(player, "portrait")).toMatchObject({ status: "GENERATED", label: "Generated avatar" });
-    expect(playerFactDisclosure(player, "portrait").sources.map((source) => source.id)).toContain("ui-generated-initials");
+    expect(playerFactDisclosure(player, "portrait")).toMatchObject({ status: "LICENSED", label: "Licensed portrait" });
+    expect(playerFactDisclosure(player, "portrait").sources.map((source) => source.id)).toContain("wikimedia-commons-cc");
     const falseHistoricalClaim = { ...player, provenance: { ...player.provenance, stats: "HISTORICAL_SNAPSHOT" as const } };
     expect(validatePlayerSourceReferences([falseHistoricalClaim]).errors.join(" ")).toMatch(/historical statistics need a verified/);
   });
@@ -83,11 +84,15 @@ describe("player data validation", () => {
       url: "https://example.com/player-statistics",
       accessedAt: "2026-08-26"
     };
-    const registry = { "stats-snapshot": source, "ui-generated-initials": { id: "ui-generated-initials", title: "Initials", publisher: "Simulator", kind: "ASSET_LICENSE", status: "VERIFIED", license: "Original UI fallback" } } satisfies Record<string, PlayerSourceReference>;
+    const registry = {
+      "stats-snapshot": source,
+      "ui-generated-initials": { id: "ui-generated-initials", title: "Initials", publisher: "Simulator", kind: "ASSET_LICENSE", status: "VERIFIED", license: "Original UI fallback" },
+      "wikimedia-commons-cc": { id: "wikimedia-commons-cc", title: "Wikimedia Commons", publisher: "Wikimedia", kind: "ASSET_LICENSE", status: "VERIFIED", license: "CC BY / CC BY-SA", url: "https://commons.wikimedia.org", accessedAt: "2026-12-19" },
+    } satisfies Record<string, PlayerSourceReference>;
     const imported: Player = {
       ...player,
       realData: { ...player.realData, dataStatus: "HISTORICAL_SNAPSHOT", asOf: "2026-08-26", sourceRefs: [source.id] },
-      provenance: { ...player.provenance, stats: "HISTORICAL_SNAPSHOT", sourceRefs: [source.id], fieldSources: { stats: source.id, portrait: "ui-generated-initials" } },
+      provenance: { ...player.provenance, stats: "HISTORICAL_SNAPSHOT", sourceRefs: [source.id], fieldSources: { stats: source.id, portrait: player.assets.portrait.sourceRef ?? "ui-generated-initials" } },
       dataQuality: { ...player.dataQuality!, historicalStats: "HISTORICAL_SNAPSHOT" }
     };
     expect(validatePlayerSourceReferences([imported], registry)).toEqual({ valid: true, errors: [] });

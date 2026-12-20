@@ -1,6 +1,5 @@
-import { SetupScreen } from "@/components/screens/AuctionScreen";
-import { RouteGuard } from "@/components/navigation/RouteGuard";
+import { LiveSetupScreen } from "@/components/live/LiveSetupScreen";
 
 export default function SetupPage() {
-  return <RouteGuard><SetupScreen /></RouteGuard>;
+  return <LiveSetupScreen />;
 }

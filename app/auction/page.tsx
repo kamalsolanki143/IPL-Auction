@@ -1,6 +1,5 @@
-import AuctionScreen from "@/components/screens/AuctionScreen";
-import { RouteGuard } from "@/components/navigation/RouteGuard";
+import { LiveAuctionConsole } from "@/components/live/LiveAuctionConsole";
 
 export default function AuctionPage() {
-  return <RouteGuard><AuctionScreen /></RouteGuard>;
+  return <LiveAuctionConsole />;
 }

@@ -34,6 +34,17 @@ export const PLAYER_SOURCE_REGISTRY = {
     status: "VERIFIED",
     license: "Original UI fallback",
     note: "This is a generated interface treatment, not a player photograph."
+  },
+  "wikimedia-commons-cc": {
+    id: "wikimedia-commons-cc",
+    title: "Wikimedia Commons cricket player portraits",
+    publisher: "Wikimedia Commons contributors",
+    kind: "ASSET_LICENSE",
+    status: "VERIFIED",
+    url: "https://commons.wikimedia.org",
+    accessedAt: "2026-12-19",
+    license: "Creative Commons Attribution / CC BY-SA (Wikimedia Commons)",
+    note: "Locally bundled portrait thumbnails retrieved from Wikipedia / Wikimedia Commons public API."
   }
 } as const satisfies Record<string, PlayerSourceReference>;
 

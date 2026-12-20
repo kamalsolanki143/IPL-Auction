@@ -1,6 +1,5 @@
-import { AuctionReportScreen } from "@/components/screens/AuctionScreen";
-import { RouteGuard } from "@/components/navigation/RouteGuard";
+import { LiveReportScreen } from "@/components/live/LiveReportScreen";
 
 export default function AuctionReportPage() {
-  return <RouteGuard><AuctionReportScreen /></RouteGuard>;
+  return <LiveReportScreen />;
 }
