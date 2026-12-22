@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
-import { Download, Printer } from "lucide-react";
+import { useEffect, useMemo } from "react";
+import { Download, Printer, Trophy } from "lucide-react";
 import { PLAYERS_2028 } from "@/data/players/2028";
-import { buildLiveEventCsv, formatCr } from "@/engine/liveAuction";
+import { buildLiveEventCsv, computeTeamLeaderboard, formatCr } from "@/engine/liveAuction";
 import { getLivePlayerById, useLiveAuctionStore } from "@/stores/liveAuctionStore";
 import { LiveTopbar } from "@/components/live/LiveTopbar";
 import { LivePlayerPortrait } from "@/components/live/LivePlayerPortrait";
@@ -16,6 +16,10 @@ export function LiveReportScreen() {
     hydrate();
   }, [hydrate]);
 
+  const leaderboard = useMemo(
+    () => computeTeamLeaderboard(state, PLAYERS_2028),
+    [state]
+  );
   const soldCount = Object.keys(state.soldMap).length;
   const unsoldPlayers = state.unsoldIds
     .filter((id) => !state.soldMap[id])
@@ -28,7 +32,7 @@ export function LiveReportScreen() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "ipl-2028-college-auction-report.csv";
+    anchor.download = "ipl-2028-mega-auction-report.csv";
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
@@ -56,7 +60,7 @@ export function LiveReportScreen() {
         <div className="lv-page-head">
           <div>
             <div className="lv-eyebrow">Official Event Summary · {state.config.eventTitle}</div>
-            <h1>Final Team Squads Report</h1>
+            <h1>Squads &amp; Points Leaderboard</h1>
           </div>
           <div style={{ display: "flex", gap: 10 }} className="lv-no-print">
             <button type="button" className="lv-btn-ghost" onClick={() => window.print()}>
@@ -69,7 +73,7 @@ export function LiveReportScreen() {
         </div>
 
         <div className="lv-report-grid">
-          {state.teams.map((team) => (
+          {leaderboard.map((team) => (
             <section
               key={team.id}
               className="lv-team-report-card"
@@ -77,6 +81,19 @@ export function LiveReportScreen() {
             >
               <div className="lv-team-report-head">
                 <div>
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      fontFamily: "var(--font-code)",
+                      fontSize: 10,
+                      color: "#ffe184",
+                      marginBottom: 4,
+                    }}
+                  >
+                    <Trophy size={11} /> RANK #{team.rank} · {team.totalPoints} PTS
+                  </div>
                   <h3>{team.name}</h3>
                   <small>
                     {team.shortName} · {team.squadIds.length}/{state.config.maxSquadSize} Players ·{" "}
@@ -90,7 +107,7 @@ export function LiveReportScreen() {
               </div>
 
               {team.squadIds.length === 0 ? (
-                <div style={{ fontSize: 12.5, color: "#8c9ebc", padding: "10px 0" }}>
+                <div style={{ fontSize: 12.5, color: "#9cb4db", padding: "10px 0" }}>
                   No players bought yet.
                 </div>
               ) : (
@@ -106,7 +123,8 @@ export function LiveReportScreen() {
                           <strong>{player.name}</strong>
                           <small>
                             <CountryFlag country={player.nationality} size={12} />
-                            {countryShortCode(player.nationality)} · {player.role} · {player.setCode}
+                            {countryShortCode(player.nationality)} · {player.role} ·{" "}
+                            <span style={{ color: "#ffe184" }}>{player.points} PTS</span>
                           </small>
                         </div>
                       </div>
@@ -140,8 +158,8 @@ export function LiveReportScreen() {
                     gap: 8,
                     padding: 8,
                     borderRadius: 5,
-                    background: "#070d19",
-                    border: "1px solid rgba(248,113,113,0.22)",
+                    background: "#061026",
+                    border: "1px solid rgba(248,113,113,0.28)",
                   }}
                 >
                   <LivePlayerPortrait player={p} width={30} height={36} />
@@ -163,12 +181,13 @@ export function LiveReportScreen() {
                         alignItems: "center",
                         gap: 4,
                         fontSize: 9.5,
-                        color: "#91a4c4",
+                        color: "#9cb4db",
                         fontFamily: "var(--font-code)",
                       }}
                     >
                       <CountryFlag country={p.nationality} size={11} />
-                      {countryShortCode(p.nationality)} · {p.role} · {formatCr(p.basePriceCr)}
+                      {countryShortCode(p.nationality)} · {p.points} PTS ·{" "}
+                      {formatCr(p.basePriceCr)}
                     </small>
                   </div>
                 </div>

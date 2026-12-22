@@ -1,16 +1,21 @@
 /**
- * Live College Event Auctioneer Engine — IPL 2028 (Season 21).
+ * Live Event Auctioneer Engine — IPL 2028 (Season 21).
  * 100% host-controlled: zero AI bidding, zero auto-selling.
- * Supports uniform purses (₹50 Cr – ₹200 Cr), team renaming (2–12 teams),
- * official automatic IPL bid increment slabs, auctioneer-triggered 3–2–1
- * countdown with instant bid-reset, full Undo stack, and Unsold Accelerated Round.
+ * Supports:
+ * - Uniform purses (₹50 Cr – ₹200 Cr) & team renaming (2–12 teams)
+ * - Hybrid Fast Bidding: Team Click assigns Opening/Final/Leader WITHOUT double-bidding;
+ *   dedicated NEXT BID button advances price automatically via official IPL slabs!
+ * - Player Points (1–100) + Live Team Squad Points Leaderboard
+ * - Set-Wise order (M1–M2, BA1–BA2, AL1–AL2, WK1, FA1–FA2, SP1, US1, UC1–UC4)
+ * - Auctioneer-triggered 3–2–1 countdown with instant bid-reset
+ * - Full Undo stack, Unsold Accelerated Round & CSV exports
  */
 
 export const MIN_PURSE_CR = 50;
 export const MAX_PURSE_CR = 200;
 export const MIN_TEAMS = 2;
 export const MAX_TEAMS = 12;
-export const LIVE_SAVE_STORAGE_KEY = "ipl-2028-live-event-v1";
+export const LIVE_SAVE_STORAGE_KEY = "ipl-2028-live-event-v2";
 export const MAX_UNDO_HISTORY = 40;
 
 export type AuctionSetCode =
@@ -26,7 +31,9 @@ export type AuctionSetCode =
   | "SP1"
   | "US1"
   | "UC1"
-  | "UC2";
+  | "UC2"
+  | "UC3"
+  | "UC4";
 
 export type LivePlayerRole = "BAT" | "BOWL" | "AR" | "WK";
 
@@ -44,6 +51,7 @@ export type LivePlayer = {
   cappedStatus: "CAPPED" | "UNCAPPED";
   setCode: AuctionSetCode;
   basePriceCr: number;
+  points: number;
   prevTeam: string;
   matches: number;
   runs: number;
@@ -79,6 +87,11 @@ export type LiveTeamState = LiveTeamConfig & {
   overseasCount: number;
 };
 
+export type TeamLeaderboardRow = LiveTeamState & {
+  totalPoints: number;
+  rank: number;
+};
+
 export type CountdownCallLabel =
   | "IDLE"
   | "GOING ONCE"
@@ -94,7 +107,7 @@ export type CountdownState = {
 
 export type LiveLogEntry = {
   id: string;
-  type: "BID" | "SOLD" | "UNSOLD" | "SYSTEM" | "UNDO";
+  type: "BID" | "SOLD" | "UNSOLD" | "SYSTEM" | "UNDO" | "ASSIGN";
   text: string;
   teamId?: string;
   playerId?: string;
@@ -107,6 +120,16 @@ export type SaleRecord = {
   teamId: string;
   priceCr: number;
   round: "MAIN" | "ACCELERATED";
+};
+
+export type SetBannerInfo = {
+  key: string;
+  setCode: string;
+  label: string;
+  group: string;
+  playerCount: number;
+  baseRange: string;
+  isAccelerated?: boolean;
 };
 
 export type UndoSnapshot = {
@@ -123,7 +146,7 @@ export type UndoSnapshot = {
 };
 
 export type LiveEventState = {
-  version: "2028.live.1";
+  version: "2028.live.2";
   config: LiveEventConfig;
   teams: LiveTeamState[];
   roundMode: "MAIN" | "ACCELERATED";
@@ -157,13 +180,29 @@ export const SET_METADATA: Record<AuctionSetCode, { label: string; group: string
   FA1: { label: "Capped Fast Bowlers 1", group: "FAST BOWLERS" },
   FA2: { label: "Capped Fast Bowlers 2", group: "FAST BOWLERS" },
   SP1: { label: "Capped Spinners", group: "SPINNERS" },
-  US1: { label: "Recent Unsold Stars", group: "UNSOLD STARS" },
-  UC1: { label: "Uncapped & U19 Set 1", group: "UNCAPPED" },
-  UC2: { label: "Uncapped & U19 Set 2", group: "UNCAPPED" },
+  US1: { label: "Notable Unsold Stars", group: "UNSOLD STARS" },
+  UC1: { label: "Indian Uncapped & U19 — Set 1", group: "UNCAPPED" },
+  UC2: { label: "Indian Uncapped & U19 — Set 2", group: "UNCAPPED" },
+  UC3: { label: "Indian Uncapped & Domestic — Set 3", group: "UNCAPPED" },
+  UC4: { label: "Indian Uncapped & Emerging — Set 4", group: "UNCAPPED" },
 };
 
 export const SET_ORDER: AuctionSetCode[] = [
-  "M1", "M2", "BA1", "BA2", "AL1", "AL2", "WK1", "FA1", "FA2", "SP1", "US1", "UC1", "UC2",
+  "M1",
+  "M2",
+  "BA1",
+  "BA2",
+  "AL1",
+  "AL2",
+  "WK1",
+  "FA1",
+  "FA2",
+  "SP1",
+  "US1",
+  "UC1",
+  "UC2",
+  "UC3",
+  "UC4",
 ];
 
 export const DEFAULT_LIVE_TEAMS: LiveTeamConfig[] = [
@@ -210,10 +249,7 @@ export function formatCr(value: number): string {
   return `₹${roundCr(value).toFixed(value % 1 === 0 ? 0 : 2)} Cr`;
 }
 
-/**
- * Official IPL Mega Auction automatic increment slabs.
- * No manual +0.25/+0.5/+1 buttons needed — bid advances automatically per slab.
- */
+/** Official IPL Mega Auction automatic increment slabs. */
 export function getOfficialIncrement(currentBidCr: number): number {
   const bid = roundCr(currentBidCr);
   if (bid < 1) return 0.05;
@@ -229,6 +265,60 @@ export function nextOfficialBid(currentBidCr: number, basePriceCr: number): numb
 
 export function makeIdleCountdown(): CountdownState {
   return { active: false, remaining: 0, callLabel: "IDLE" };
+}
+
+export function computeSetBanner(
+  setCode: AuctionSetCode,
+  players: LivePlayer[],
+  isAccelerated = false
+): SetBannerInfo {
+  if (isAccelerated) {
+    const bases = players.map((p) => p.basePriceCr);
+    const minB = bases.length ? Math.min(...bases) : 0.3;
+    const maxB = bases.length ? Math.max(...bases) : 2;
+    return {
+      key: `ACCEL-${Date.now()}`,
+      setCode: "ACCEL",
+      label: "Accelerated Unsold Round",
+      group: "SECOND CHANCE",
+      playerCount: players.length,
+      baseRange: minB === maxB ? formatCr(minB) : `${formatCr(minB)} – ${formatCr(maxB)}`,
+      isAccelerated: true,
+    };
+  }
+  const setPlayers = players.filter((p) => p.setCode === setCode);
+  const bases = setPlayers.map((p) => p.basePriceCr);
+  const minB = bases.length ? Math.min(...bases) : 0.3;
+  const maxB = bases.length ? Math.max(...bases) : 2;
+  const meta = SET_METADATA[setCode];
+  return {
+    key: `${setCode}-${Date.now()}`,
+    setCode,
+    label: meta.label,
+    group: meta.group,
+    playerCount: setPlayers.length,
+    baseRange: minB === maxB ? formatCr(minB) : `${formatCr(minB)} – ${formatCr(maxB)}`,
+  };
+}
+
+export function computeTeamLeaderboard(
+  state: LiveEventState,
+  players: LivePlayer[]
+): TeamLeaderboardRow[] {
+  const playerMap = new Map(players.map((p) => [p.id, p]));
+  const rows = state.teams.map((team) => {
+    const totalPoints = team.squadIds.reduce(
+      (sum, id) => sum + (playerMap.get(id)?.points ?? 0),
+      0
+    );
+    return { ...team, totalPoints, rank: 1 };
+  });
+  rows.sort((a, b) => {
+    if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+    if (b.squadIds.length !== a.squadIds.length) return b.squadIds.length - a.squadIds.length;
+    return b.budget - a.budget;
+  });
+  return rows.map((row, idx) => ({ ...row, rank: idx + 1 }));
 }
 
 function makeLog(
@@ -301,7 +391,7 @@ export function createLiveEventState(
   const orderIds = players.map((player) => player.id);
 
   return {
-    version: "2028.live.1",
+    version: "2028.live.2",
     config: normalizedConfig,
     teams,
     roundMode: "MAIN",
@@ -317,7 +407,7 @@ export function createLiveEventState(
     log: [
       makeLog(
         "SYSTEM",
-        `Event ready: ${teams.length} teams · ${formatCr(purse)} uniform purse each · ${orderIds.length} players`
+        `Auction Desk ready: ${teams.length} teams · ${formatCr(purse)} uniform purse · ${orderIds.length} players`
       ),
     ],
     undoStack: [],
@@ -334,12 +424,15 @@ export function checkTeamBidEligibility(
   state: LiveEventState,
   teamId: string,
   player: LivePlayer,
-  bidAmountCr: number
+  bidAmountCr: number,
+  allowAlreadyLeading = false
 ): BidEligibility {
   if (state.soldMap[player.id]) return { allowed: false, reason: "ALREADY_SOLD" };
   const team = state.teams.find((t) => t.id === teamId);
   if (!team) return { allowed: false, reason: "INSUFFICIENT_PURSE" };
-  if (state.highestBidderTeamId === teamId) return { allowed: false, reason: "ALREADY_LEADING" };
+  if (!allowAlreadyLeading && state.highestBidderTeamId === teamId) {
+    return { allowed: false, reason: "ALREADY_LEADING" };
+  }
   if (team.squadIds.length >= state.config.maxSquadSize) {
     return { allowed: false, reason: "SQUAD_FULL" };
   }
@@ -361,6 +454,91 @@ export function checkTeamBidEligibility(
   return { allowed: true };
 }
 
+/**
+ * HYBRID FAST BIDDING — Step A/C: Team Click (Opening or Final/Switch Leader).
+ * - If currentBid === 0: opens the lot at player's Base Price with this team leading.
+ * - If currentBid > 0: assigns/switches this team as the leading bidder AT THE CURRENT PRICE
+ *   without incrementing again! (Perfect when host raised price fast using NEXT BID button.)
+ */
+export function assignTeamToCurrentBid(
+  state: LiveEventState,
+  teamId: string,
+  player: LivePlayer
+): { state: LiveEventState; ok: boolean; error?: string; openedAtBase?: boolean } {
+  const isOpening = state.currentBid <= 0;
+  const targetAmount = isOpening ? roundCr(player.basePriceCr) : roundCr(state.currentBid);
+  const check = checkTeamBidEligibility(state, teamId, player, targetAmount, !isOpening);
+  if (!check.allowed) {
+    return { state, ok: false, error: check.reason };
+  }
+  const team = state.teams.find((t) => t.id === teamId)!;
+  const cancelledTimer = state.countdown.active || state.countdown.callLabel === "HAMMER READY";
+
+  return {
+    ok: true,
+    openedAtBase: isOpening,
+    state: {
+      ...state,
+      currentBid: targetAmount,
+      highestBidderTeamId: teamId,
+      bidCount: isOpening ? 1 : Math.max(1, state.bidCount),
+      lastResult: null,
+      countdown: makeIdleCountdown(),
+      log: [
+        makeLog(
+          isOpening ? "BID" : "ASSIGN",
+          isOpening
+            ? `${team.shortName} opens ${player.shortName} at ${formatCr(targetAmount)}`
+            : cancelledTimer
+              ? `${team.shortName} holds ${formatCr(targetAmount)} (countdown reset)`
+              : `Leader set to ${team.shortName} at ${formatCr(targetAmount)}`,
+          { teamId, playerId: player.id, amountCr: targetAmount }
+        ),
+        ...state.log.slice(0, 59),
+      ],
+      undoStack: pushUndo(state),
+    },
+  };
+}
+
+/**
+ * HYBRID FAST BIDDING — Step B: Dedicated Big NEXT BID button (Space key).
+ * Advances price automatically by official IPL slab with zero mouse hunting across teams!
+ * Immediately cancels/resets any active 3-2-1 countdown.
+ */
+export function incrementCurrentBid(
+  state: LiveEventState,
+  player: LivePlayer
+): { state: LiveEventState; ok: boolean; error?: string } {
+  if (state.soldMap[player.id]) return { state, ok: false, error: "ALREADY_SOLD" };
+  const nextAmount = nextOfficialBid(state.currentBid, player.basePriceCr);
+  const cancelledTimer = state.countdown.active || state.countdown.callLabel === "HAMMER READY";
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      currentBid: nextAmount,
+      // Keep previously assigned leader visible during fast war until host switches/finalizes team
+      bidCount: state.bidCount + 1,
+      lastResult: null,
+      countdown: makeIdleCountdown(),
+      log: [
+        makeLog(
+          "BID",
+          cancelledTimer
+            ? `Bid raised to ${formatCr(nextAmount)} (countdown reset)`
+            : `Bid raised to ${formatCr(nextAmount)} (auto slab)`,
+          { playerId: player.id, amountCr: nextAmount }
+        ),
+        ...state.log.slice(0, 59),
+      ],
+      undoStack: pushUndo(state),
+    },
+  };
+}
+
+/** Combined helper: raises bid by official IPL slab AND assigns team immediately. */
 export function placeTeamBid(
   state: LiveEventState,
   teamId: string,
@@ -382,7 +560,6 @@ export function placeTeamBid(
       highestBidderTeamId: teamId,
       bidCount: state.bidCount + 1,
       lastResult: null,
-      // Any new bid immediately cancels/resets the 3-2-1 call countdown!
       countdown: makeIdleCountdown(),
       log: [
         makeLog(
@@ -406,11 +583,12 @@ export function placeCustomBid(
   amountCr: number
 ): { state: LiveEventState; ok: boolean; error?: string } {
   const cleanAmount = roundCr(amountCr);
-  const minAllowed = state.currentBid > 0 ? nextOfficialBid(state.currentBid, player.basePriceCr) : player.basePriceCr;
+  const minAllowed =
+    state.currentBid > 0 ? nextOfficialBid(state.currentBid, player.basePriceCr) : player.basePriceCr;
   if (!Number.isFinite(cleanAmount) || cleanAmount < minAllowed) {
     return { state, ok: false, error: "BELOW_MINIMUM" };
   }
-  const check = checkTeamBidEligibility(state, teamId, player, cleanAmount);
+  const check = checkTeamBidEligibility(state, teamId, player, cleanAmount, true);
   if (!check.allowed) {
     return { state, ok: false, error: check.reason };
   }
@@ -452,7 +630,6 @@ export function tickCountdown(state: LiveEventState): LiveEventState {
   if (state.countdown.remaining === 2) {
     return { ...state, countdown: { active: true, remaining: 1, callLabel: "FINAL CALL" } };
   }
-  // Stops at 0 — NEVER auto-sells! Host clicks SOLD or UNSOLD manually.
   return { ...state, countdown: { active: false, remaining: 0, callLabel: "HAMMER READY" } };
 }
 
@@ -466,12 +643,15 @@ export function markSold(
 ): { state: LiveEventState; ok: boolean; error?: string } {
   if (state.soldMap[player.id]) return { state, ok: false, error: "ALREADY_SOLD" };
   if (!state.highestBidderTeamId || state.currentBid <= 0) {
-    return { state, ok: false, error: "NO_ACTIVE_BID" };
+    return { state, ok: false, error: "NO_ASSIGNED_TEAM" };
   }
   const team = state.teams.find((t) => t.id === state.highestBidderTeamId);
   if (!team) return { state, ok: false, error: "INVALID_TEAM" };
 
   const price = roundCr(state.currentBid);
+  if (price > roundCr(team.budget)) {
+    return { state, ok: false, error: "INSUFFICIENT_PURSE" };
+  }
   const nextTeams = state.teams.map((item) =>
     item.id === team.id
       ? {
@@ -491,13 +671,24 @@ export function markSold(
       teams: nextTeams,
       soldMap: {
         ...state.soldMap,
-        [player.id]: { playerId: player.id, teamId: team.id, priceCr: price, round: state.roundMode },
+        [player.id]: {
+          playerId: player.id,
+          teamId: team.id,
+          priceCr: price,
+          round: state.roundMode,
+        },
       },
       unsoldIds: state.unsoldIds.filter((id) => id !== player.id),
       countdown: makeIdleCountdown(),
-      lastResult: { type: "SOLD", playerId: player.id, teamId: team.id, priceCr: price, at: Date.now() },
+      lastResult: {
+        type: "SOLD",
+        playerId: player.id,
+        teamId: team.id,
+        priceCr: price,
+        at: Date.now(),
+      },
       log: [
-        makeLog("SOLD", `SOLD! ${player.name} → ${team.name} for ${formatCr(price)}`, {
+        makeLog("SOLD", `SOLD! ${player.name} (${player.points} pts) → ${team.name} for ${formatCr(price)}`, {
           teamId: team.id,
           playerId: player.id,
           amountCr: price,
@@ -524,7 +715,7 @@ export function markUnsold(state: LiveEventState, player: LivePlayer): LiveEvent
     countdown: makeIdleCountdown(),
     lastResult: { type: "UNSOLD", playerId: player.id, at: Date.now() },
     log: [
-      makeLog("UNSOLD", `UNSOLD: ${player.name} added to Accelerated Round queue`, {
+      makeLog("UNSOLD", `UNSOLD: ${player.name} added to Accelerated Round`, {
         playerId: player.id,
       }),
       ...state.log.slice(0, 59),
@@ -611,13 +802,25 @@ export function buildLiveEventCsv(state: LiveEventState, players: LivePlayer[]):
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const escape = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
   const rows: string[] = [
-    ["Team", "Short", "Player", "Role", "Nationality", "Set", "Status", "Base Price (Cr)", "Sold Price (Cr)", "Remaining Purse (Cr)"].join(","),
+    [
+      "Team",
+      "Short",
+      "Player",
+      "Role",
+      "Nationality",
+      "Set",
+      "Points",
+      "Status",
+      "Base Price (Cr)",
+      "Sold Price (Cr)",
+      "Remaining Purse (Cr)",
+    ].join(","),
   ];
 
   for (const team of state.teams) {
     if (team.squadIds.length === 0) {
       rows.push(
-        [escape(team.name), escape(team.shortName), escape("—"), "", "", "", "NO SIGNINGS", "", "", team.budget.toFixed(2)].join(",")
+        [escape(team.name), escape(team.shortName), escape("—"), "", "", "", 0, "NO SIGNINGS", "", "", team.budget.toFixed(2)].join(",")
       );
       continue;
     }
@@ -632,6 +835,7 @@ export function buildLiveEventCsv(state: LiveEventState, players: LivePlayer[]):
           escape(player?.role ?? ""),
           escape(player?.nationality ?? ""),
           escape(player?.setCode ?? ""),
+          player?.points ?? 0,
           "SOLD",
           player ? player.basePriceCr.toFixed(2) : "",
           sale ? sale.priceCr.toFixed(2) : "",
@@ -652,6 +856,7 @@ export function buildLiveEventCsv(state: LiveEventState, players: LivePlayer[]):
         escape(player?.role ?? ""),
         escape(player?.nationality ?? ""),
         escape(player?.setCode ?? ""),
+        player?.points ?? 0,
         "UNSOLD",
         player ? player.basePriceCr.toFixed(2) : "",
         "",
@@ -660,5 +865,28 @@ export function buildLiveEventCsv(state: LiveEventState, players: LivePlayer[]):
     );
   }
 
+  return rows.join("\n");
+}
+
+export function buildPlayerPoolCsv(players: LivePlayer[]): string {
+  const escape = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
+  const rows: string[] = [
+    ["Set", "Player", "Role", "Capped", "Nationality", "Style", "Points", "Base Price (Cr)", "Prev Team"].join(","),
+  ];
+  for (const p of players) {
+    rows.push(
+      [
+        escape(p.setCode),
+        escape(p.name),
+        escape(p.role),
+        escape(p.cappedStatus),
+        escape(p.nationality),
+        escape(`${p.battingStyle}${p.bowlingStyle ? ` / ${p.bowlingStyle}` : ""}`),
+        p.points,
+        p.basePriceCr.toFixed(2),
+        escape(p.prevTeam),
+      ].join(",")
+    );
+  }
   return rows.join("\n");
 }

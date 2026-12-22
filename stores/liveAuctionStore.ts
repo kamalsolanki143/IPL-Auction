@@ -5,22 +5,27 @@ import { PLAYERS_2028 } from "@/data/players/2028";
 import {
   DEFAULT_LIVE_CONFIG,
   LIVE_SAVE_STORAGE_KEY,
+  assignTeamToCurrentBid,
   cancelCountdown,
+  computeSetBanner,
   createLiveEventState,
+  incrementCurrentBid,
   jumpToPlayer,
   markSold,
   markUnsold,
   moveToIndex,
   placeCustomBid,
-  placeTeamBid,
   startAcceleratedRound,
   startCountdown,
   tickCountdown,
   undoLastAction,
+  type AuctionSetCode,
   type LiveEventConfig,
   type LiveEventState,
   type LivePlayer,
+  type SetBannerInfo,
 } from "@/engine/liveAuction";
+import type { SoundTheme } from "@/lib/liveAudio";
 
 const playerMap = new Map<string, LivePlayer>(PLAYERS_2028.map((p) => [p.id, p]));
 
@@ -32,12 +37,10 @@ export function getLivePlayerById(id: string | undefined): LivePlayer | undefine
 function saveToDisk(state: LiveEventState) {
   if (typeof window === "undefined") return;
   try {
-    const payload = {
-      ...state,
-      // Keep saved snapshot compact by stripping transient undoStack on huge writes if needed
-      undoStack: state.undoStack.slice(-15),
-    };
-    window.localStorage.setItem(LIVE_SAVE_STORAGE_KEY, JSON.stringify(payload));
+    window.localStorage.setItem(
+      LIVE_SAVE_STORAGE_KEY,
+      JSON.stringify({ ...state, undoStack: state.undoStack.slice(-15) })
+    );
   } catch {
     // Ignore storage quota errors
   }
@@ -50,7 +53,7 @@ function loadFromDisk(): LiveEventState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LiveEventState;
     if (
-      parsed?.version === "2028.live.1" &&
+      parsed?.version === "2028.live.2" &&
       Array.isArray(parsed.teams) &&
       parsed.teams.length >= 2 &&
       Array.isArray(parsed.orderIds) &&
@@ -75,32 +78,49 @@ type LiveAuctionStore = {
   hydrated: boolean;
   state: LiveEventState;
   soundOn: boolean;
+  soundTheme: SoundTheme;
   projectorMode: boolean;
+  activeSetBanner: SetBannerInfo | null;
   hydrate: () => void;
   applyConfigAndStart: (config: LiveEventConfig) => void;
-  bidByTeam: (teamId: string) => { ok: boolean; error?: string };
+  assignTeam: (teamId: string) => { ok: boolean; error?: string; openedAtBase?: boolean };
+  nextBidStep: () => { ok: boolean; error?: string };
   customBidByTeam: (teamId: string, amountCr: number) => { ok: boolean; error?: string };
   startCall: () => void;
   tickCall: () => LiveEventState["countdown"];
   cancelCall: () => void;
   sellCurrent: () => { ok: boolean; error?: string };
   unsoldCurrent: () => void;
-  nextLot: () => void;
-  prevLot: () => void;
-  jumpTo: (playerId: string) => void;
-  jumpToSet: (setCode: string) => void;
-  launchAcceleratedRound: () => void;
+  nextLot: () => SetBannerInfo | null;
+  prevLot: () => SetBannerInfo | null;
+  jumpTo: (playerId: string) => SetBannerInfo | null;
+  jumpToSet: (setCode: AuctionSetCode) => SetBannerInfo | null;
+  launchAcceleratedRound: () => SetBannerInfo | null;
+  dismissSetBanner: () => void;
   undo: () => void;
   resetEvent: () => void;
   toggleSound: () => void;
+  setSoundTheme: (theme: SoundTheme) => void;
   toggleProjector: () => void;
 };
+
+function maybeBannerForTransition(
+  prevState: LiveEventState,
+  nextState: LiveEventState
+): SetBannerInfo | null {
+  const prevPlayer = getLivePlayerById(prevState.orderIds[prevState.currentIndex]);
+  const nextPlayer = getLivePlayerById(nextState.orderIds[nextState.currentIndex]);
+  if (!nextPlayer || prevPlayer?.setCode === nextPlayer.setCode) return null;
+  return computeSetBanner(nextPlayer.setCode, PLAYERS_2028);
+}
 
 export const useLiveAuctionStore = create<LiveAuctionStore>((set, get) => ({
   hydrated: false,
   state: createLiveEventState(DEFAULT_LIVE_CONFIG, PLAYERS_2028),
   soundOn: true,
+  soundTheme: "STADIUM",
   projectorMode: false,
+  activeSetBanner: null,
 
   hydrate: () => {
     if (get().hydrated) return;
@@ -117,14 +137,28 @@ export const useLiveAuctionStore = create<LiveAuctionStore>((set, get) => ({
   applyConfigAndStart: (config) => {
     const fresh = createLiveEventState(config, PLAYERS_2028);
     saveToDisk(fresh);
-    set({ hydrated: true, state: fresh });
+    const firstPlayer = getLivePlayerById(fresh.orderIds[0]);
+    const banner = firstPlayer ? computeSetBanner(firstPlayer.setCode, PLAYERS_2028) : null;
+    set({ hydrated: true, state: fresh, activeSetBanner: banner });
   },
 
-  bidByTeam: (teamId) => {
+  assignTeam: (teamId) => {
     const { state } = get();
     const player = getLivePlayerById(state.orderIds[state.currentIndex]);
     if (!player) return { ok: false, error: "NO_PLAYER" };
-    const result = placeTeamBid(state, teamId, player);
+    const result = assignTeamToCurrentBid(state, teamId, player);
+    if (result.ok) {
+      saveToDisk(result.state);
+      set({ state: result.state });
+    }
+    return { ok: result.ok, error: result.error, openedAtBase: result.openedAtBase };
+  },
+
+  nextBidStep: () => {
+    const { state } = get();
+    const player = getLivePlayerById(state.orderIds[state.currentIndex]);
+    if (!player) return { ok: false, error: "NO_PLAYER" };
+    const result = incrementCurrentBid(state, player);
     if (result.ok) {
       saveToDisk(result.state);
       set({ state: result.state });
@@ -145,8 +179,7 @@ export const useLiveAuctionStore = create<LiveAuctionStore>((set, get) => ({
   },
 
   startCall: () => {
-    const next = startCountdown(get().state);
-    set({ state: next });
+    set({ state: startCountdown(get().state) });
   },
 
   tickCall: () => {
@@ -156,8 +189,7 @@ export const useLiveAuctionStore = create<LiveAuctionStore>((set, get) => ({
   },
 
   cancelCall: () => {
-    const next = cancelCountdown(get().state);
-    set({ state: next });
+    set({ state: cancelCountdown(get().state) });
   },
 
   sellCurrent: () => {
@@ -182,38 +214,59 @@ export const useLiveAuctionStore = create<LiveAuctionStore>((set, get) => ({
   },
 
   nextLot: () => {
-    const { state } = get();
-    const next = moveToIndex(state, state.currentIndex + 1);
+    const prev = get().state;
+    const next = moveToIndex(prev, prev.currentIndex + 1);
+    const banner = maybeBannerForTransition(prev, next);
     saveToDisk(next);
-    set({ state: next });
+    set({ state: next, ...(banner ? { activeSetBanner: banner } : {}) });
+    return banner;
   },
 
   prevLot: () => {
-    const { state } = get();
-    const next = moveToIndex(state, state.currentIndex - 1);
+    const prev = get().state;
+    const next = moveToIndex(prev, prev.currentIndex - 1);
+    const banner = maybeBannerForTransition(prev, next);
     saveToDisk(next);
-    set({ state: next });
+    set({ state: next, ...(banner ? { activeSetBanner: banner } : {}) });
+    return banner;
   },
 
   jumpTo: (playerId) => {
-    const next = jumpToPlayer(get().state, playerId);
+    const prev = get().state;
+    const next = jumpToPlayer(prev, playerId);
+    const banner = maybeBannerForTransition(prev, next);
     saveToDisk(next);
-    set({ state: next });
+    set({ state: next, ...(banner ? { activeSetBanner: banner } : {}) });
+    return banner;
   },
 
   jumpToSet: (setCode) => {
     const first = PLAYERS_2028.find((p) => p.setCode === setCode);
-    if (!first) return;
-    const next = jumpToPlayer(get().state, first.id);
+    if (!first) return null;
+    const prev = get().state;
+    const next = jumpToPlayer(prev, first.id);
+    const banner = computeSetBanner(setCode, PLAYERS_2028);
     saveToDisk(next);
-    set({ state: next });
+    set({ state: next, activeSetBanner: banner });
+    return banner;
   },
 
   launchAcceleratedRound: () => {
-    const next = startAcceleratedRound(get().state);
+    const prev = get().state;
+    const next = startAcceleratedRound(prev);
+    const accelPlayers = next.orderIds
+      .map((id) => getLivePlayerById(id))
+      .filter((p): p is LivePlayer => Boolean(p));
+    const banner =
+      next.roundMode === "ACCELERATED" && accelPlayers.length > 0
+        ? computeSetBanner("US1", accelPlayers, true)
+        : null;
     saveToDisk(next);
-    set({ state: next });
+    set({ state: next, ...(banner ? { activeSetBanner: banner } : {}) });
+    return banner;
   },
+
+  dismissSetBanner: () => set({ activeSetBanner: null }),
 
   undo: () => {
     const next = undoLastAction(get().state);
@@ -222,12 +275,16 @@ export const useLiveAuctionStore = create<LiveAuctionStore>((set, get) => ({
   },
 
   resetEvent: () => {
-    const currentConfig = get().state.config;
-    const fresh = createLiveEventState(currentConfig, PLAYERS_2028);
+    const fresh = createLiveEventState(get().state.config, PLAYERS_2028);
     saveToDisk(fresh);
-    set({ state: fresh });
+    const firstPlayer = getLivePlayerById(fresh.orderIds[0]);
+    set({
+      state: fresh,
+      activeSetBanner: firstPlayer ? computeSetBanner(firstPlayer.setCode, PLAYERS_2028) : null,
+    });
   },
 
   toggleSound: () => set((s) => ({ soundOn: !s.soundOn })),
+  setSoundTheme: (theme) => set({ soundTheme: theme }),
   toggleProjector: () => set((s) => ({ projectorMode: !s.projectorMode })),
 }));

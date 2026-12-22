@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { ArrowRight, Gavel, SlidersHorizontal } from "lucide-react";
+import { ArrowRight, Gavel, SlidersHorizontal, Users } from "lucide-react";
 import { LiveTopbar } from "@/components/live/LiveTopbar";
 import { OFFICIAL_BID_SLABS, formatCr } from "@/engine/liveAuction";
 import { useLiveAuctionStore } from "@/stores/liveAuctionStore";
@@ -38,48 +38,52 @@ export function LiveRulesScreen() {
         <div className="lv-page-head">
           <div>
             <div className="lv-eyebrow">Official Event Rulebook · Season 21</div>
-            <h1>College Mega Auction Rules</h1>
+            <h1>Mega Auction Rules</h1>
           </div>
           <p>
-            Display this rulebook on the auditorium projector before Lot 001 begins. All values
-            below automatically reflect the active Event Setup configuration.
+            Display this rulebook on the projector before Lot 001 begins. All values automatically
+            reflect the active Event Setup purse and squad rules.
           </p>
         </div>
 
         <div className="lv-rules-grid">
           <section className="lv-rule-card">
-            <div className="lv-rule-idx">RULE 01 · PURSE &amp; TEAMS</div>
-            <h2>Equal Uniform Purse</h2>
+            <div className="lv-rule-idx">RULE 01 · UNIFORM PURSE &amp; TEAMS</div>
+            <h2>Equal Starting Purse</h2>
             <ul>
               <li>
-                <strong>{config.teams.length} Participating Teams</strong> compete on the floor with
-                physical paddles.
+                <strong>{config.teams.length} Participating Teams</strong> compete using physical
+                paddles on the floor.
               </li>
               <li>
-                Every team receives the exact same starting purse:{" "}
-                <strong>{formatCr(config.pursePerTeam)}</strong> (host configurable between{" "}
+                Every team starts with the exact same purse:{" "}
+                <strong>{formatCr(config.pursePerTeam)}</strong> (configurable{" "}
                 <strong>₹50 Cr – ₹200 Cr</strong>).
               </li>
-              <li>
-                Bids exceeding a team&apos;s remaining purse are blocked automatically by the console.
-              </li>
-              <li>
-                All purchases deduct live from the team&apos;s purse and display on the bottom ticker.
-              </li>
+              <li>Bids exceeding a team&apos;s remaining purse are blocked automatically.</li>
             </ul>
           </section>
 
           <section className="lv-rule-card">
-            <div className="lv-rule-idx">RULE 02 · AUTOMATIC BID SLABS</div>
-            <h2>Official IPL Increments</h2>
-            <p style={{ margin: "0 0 8px", color: "#9fb0cc", fontSize: 13 }}>
-              No manual increment buttons are used. Clicking a bidding team automatically advances
-              the bid by the official slab:
-            </p>
+            <div className="lv-rule-idx">RULE 02 · HYBRID FAST BIDDING</div>
+            <h2>Team Assign + Official Auto Slabs</h2>
+            <ul>
+              <li>
+                <strong>Opening Bid:</strong> Click the first bidding team to open at base price.
+              </li>
+              <li>
+                <strong>Fast Raising:</strong> Press the big <strong>NEXT BID (Space)</strong>{" "}
+                button to step up automatically per official IPL slab — no manual +25L/+50L math.
+              </li>
+              <li>
+                <strong>Final / Switch Leader:</strong> Click the winning team name to assign the
+                current bid <em>without</em> raising the price again.
+              </li>
+            </ul>
             <table className="lv-slabs-table">
               <thead>
                 <tr>
-                  <th>Current Bid Band</th>
+                  <th>Bid Band</th>
                   <th style={{ textAlign: "right" }}>Auto Step</th>
                 </tr>
               </thead>
@@ -95,77 +99,76 @@ export function LiveRulesScreen() {
           </section>
 
           <section className="lv-rule-card">
-            <div className="lv-rule-idx">RULE 03 · 3-2-1 CALL &amp; HAMMER</div>
-            <h2>Countdown &amp; Last-Second Save</h2>
+            <div className="lv-rule-idx">RULE 03 · 3-2-1 COUNTDOWN &amp; HAMMER</div>
+            <h2>Final Call Protocol</h2>
             <ul>
               <li>
-                When bidding slows, the auctioneer starts the <strong>3 → 2 → 1 Call</strong>{" "}
-                (<strong>Going Once · Going Twice · Final Call</strong>).
+                Host triggers the <strong>3 → 2 → 1 CALL (T)</strong> before closing a lot (
+                <em>Going Once · Going Twice · Final Call</em>).
               </li>
               <li>
-                If any team raises a paddle at <strong>1 second left</strong>, the auctioneer clicks
-                that team — the countdown <strong>cancels &amp; resets immediately</strong>.
+                If any team bids at <strong>1 second left</strong>, pressing{" "}
+                <strong>NEXT BID</strong> or clicking that team{" "}
+                <strong>resets the timer immediately</strong>.
               </li>
               <li>
-                When the timer hits <strong>0 (HAMMER READY)</strong>, the lot does{" "}
-                <strong>NOT</strong> auto-sell. Only the auctioneer pressing{" "}
-                <strong>SOLD</strong> or <strong>UNSOLD</strong> closes the lot.
+                At <strong>0 (HAMMER READY)</strong>, the lot never auto-sells — host clicks{" "}
+                <strong>SOLD</strong> or <strong>UNSOLD</strong> manually.
               </li>
             </ul>
           </section>
 
           <section className="lv-rule-card">
-            <div className="lv-rule-idx">RULE 04 · SQUAD &amp; OVERSEAS LIMITS</div>
+            <div className="lv-rule-idx">RULE 04 · PLAYER POINTS &amp; LEADERBOARD</div>
+            <h2>Scoring &amp; Winner Rule</h2>
+            <ul>
+              <li>
+                All <strong>{PLAYERS_2028.length} players</strong> carry a published{" "}
+                <strong>1–100 Point Rating</strong> viewable in advance on the{" "}
+                <strong>Players</strong> directory.
+              </li>
+              <li>
+                Every winning purchase adds that player&apos;s points to the team&apos;s{" "}
+                <strong>Live Squad Points Leaderboard</strong>.
+              </li>
+              <li>
+                Tie-breaker order: highest Total Points → squad size → remaining purse.
+              </li>
+            </ul>
+          </section>
+
+          <section className="lv-rule-card">
+            <div className="lv-rule-idx">RULE 05 · SQUAD &amp; OVERSEAS LIMITS</div>
             <h2>Legal Roster Rules</h2>
             <ul>
               <li>
-                Minimum squad target: <strong>{config.minSquadSize} players</strong> per team.
+                Minimum squad: <strong>{config.minSquadSize} players</strong> | Maximum squad:{" "}
+                <strong>{config.maxSquadSize} players</strong>.
               </li>
               <li>
-                Maximum squad size: <strong>{config.maxSquadSize} players</strong> per team.
+                Maximum overseas players: <strong>{config.maxOverseas} per team</strong>.
               </li>
               <li>
-                Maximum overseas players: <strong>{config.maxOverseas} players</strong> per team.
-              </li>
-              <li>
-                The console automatically warns when a bid threatens a team&apos;s minimum ₹0.30 Cr
-                reserve for remaining mandatory slots.
+                Extra Indian Uncapped sets (<strong>UC1–UC4</strong>) provide deep domestic options
+                to finish every legal roster.
               </li>
             </ul>
           </section>
 
           <section className="lv-rule-card">
-            <div className="lv-rule-idx">RULE 05 · SET ORDER &amp; UNSOLD</div>
-            <h2>Accelerated Round</h2>
-            <ul>
-              <li>
-                Players arrive set-by-set: <strong>Marquee (M1–M2)</strong>,{" "}
-                <strong>Batters (BA1–BA2)</strong>, <strong>All-Rounders (AL1–AL2)</strong>,{" "}
-                <strong>Wicketkeepers (WK1)</strong>, <strong>Fast Bowlers (FA1–FA2)</strong>,{" "}
-                <strong>Spinners (SP1)</strong>, <strong>Unsold Stars (US1)</strong>, and{" "}
-                <strong>Uncapped / U19 (UC1–UC2)</strong>.
-              </li>
-              <li>
-                Every player marked <strong>UNSOLD</strong> enters the{" "}
-                <strong>Accelerated Round</strong> queue automatically for a second chance.
-              </li>
-            </ul>
-          </section>
-
-          <section className="lv-rule-card">
-            <div className="lv-rule-idx">RULE 06 · HOST AUTHORITY &amp; UNDO</div>
+            <div className="lv-rule-idx">RULE 06 · SET ORDER, UNSOLD &amp; UNDO</div>
             <h2>Fair Play &amp; Recovery</h2>
             <ul>
               <li>
-                The auctioneer&apos;s paddle call is final in case of simultaneous raises.
+                Each new set opens with a dramatic <strong>Set Intro Banner + Fanfare</strong>.
               </li>
               <li>
-                Accidental clicks can be reverted immediately using the <strong>UNDO (Z)</strong>{" "}
-                button on the console.
+                Every <strong>UNSOLD</strong> player enters the <strong>Accelerated Round</strong>{" "}
+                automatically.
               </li>
               <li>
-                Every bid and sale auto-saves offline in the browser — refreshing the laptop never
-                loses event progress.
+                Host can press <strong>UNDO (Z)</strong> anytime to revert accidental clicks, and
+                all data auto-saves offline in the browser.
               </li>
             </ul>
           </section>
@@ -177,14 +180,17 @@ export function LiveRulesScreen() {
             flexWrap: "wrap",
             gap: 12,
             justifyContent: "flex-end",
-            marginTop: 28,
+            marginTop: 26,
           }}
         >
+          <Link href="/players" className="lv-btn-ghost">
+            <Users size={15} /> View {PLAYERS_2028.length} Players &amp; Points
+          </Link>
           <Link href="/setup" className="lv-btn-ghost">
             <SlidersHorizontal size={15} /> Adjust Purse &amp; Teams
           </Link>
           <Link href="/auction" className="lv-btn-gold">
-            <Gavel size={16} /> Proceed to Live Stage <ArrowRight size={16} />
+            <Gavel size={16} /> Open Live Stage <ArrowRight size={16} />
           </Link>
         </div>
       </main>

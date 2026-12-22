@@ -10,6 +10,8 @@ import {
   RotateCcw,
   Search,
   Timer,
+  TrendingUp,
+  Trophy,
   Undo2,
   Volume2,
   VolumeX,
@@ -20,10 +22,12 @@ import {
   SET_METADATA,
   SET_ORDER,
   checkTeamBidEligibility,
+  computeTeamLeaderboard,
   formatCr,
   getOfficialIncrement,
   nextOfficialBid,
   type AuctionSetCode,
+  type SetBannerInfo,
 } from "@/engine/liveAuction";
 import { getLivePlayerById, useLiveAuctionStore } from "@/stores/liveAuctionStore";
 import { LiveTopbar } from "@/components/live/LiveTopbar";
@@ -34,7 +38,10 @@ import {
   playCountdownTick,
   playGavelSold,
   playHammerReady,
+  playSetIntroFanfare,
+  playTeamAssign,
   playUnsoldTone,
+  type SoundTheme,
 } from "@/lib/liveAudio";
 
 const ROLE_TEXT: Record<string, string> = {
@@ -44,14 +51,19 @@ const ROLE_TEXT: Record<string, string> = {
   WK: "WICKETKEEPER",
 };
 
+const CONFETTI_COLORS = ["#f5bd42", "#ffe184", "#22c55e", "#38bdf8", "#ffffff", "#ef4444"];
+
 export function LiveAuctionConsole() {
   const {
     hydrated,
     hydrate,
     state,
     soundOn,
+    soundTheme,
     projectorMode,
-    bidByTeam,
+    activeSetBanner,
+    assignTeam,
+    nextBidStep,
     customBidByTeam,
     startCall,
     tickCall,
@@ -61,10 +73,13 @@ export function LiveAuctionConsole() {
     nextLot,
     prevLot,
     jumpTo,
+    jumpToSet,
     launchAcceleratedRound,
+    dismissSetBanner,
     undo,
     resetEvent,
     toggleSound,
+    setSoundTheme,
     toggleProjector,
   } = useLiveAuctionStore();
 
@@ -73,6 +88,7 @@ export function LiveAuctionConsole() {
   const [toast, setToast] = useState<string>("");
   const [customTeamId, setCustomTeamId] = useState<string>("");
   const [customAmount, setCustomAmount] = useState<string>("");
+  const [confettiKey, setConfettiKey] = useState<number>(0);
 
   useEffect(() => {
     hydrate();
@@ -84,61 +100,91 @@ export function LiveAuctionConsole() {
     }
   }, [customTeamId, state.teams]);
 
-  // Auto-clear toast
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(""), 2600);
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  // Auto-dismiss Set Intro Banner after ~2.8s (host can also click to skip immediately)
+  useEffect(() => {
+    if (!activeSetBanner) return;
+    playSetIntroFanfare(soundOn, soundTheme);
+    const t = window.setTimeout(() => dismissSetBanner(), 2800);
+    return () => window.clearTimeout(t);
+  }, [activeSetBanner, dismissSetBanner, soundOn, soundTheme]);
+
   // Auctioneer-triggered 3 -> 2 -> 1 countdown ticker (NEVER auto-sells!)
   useEffect(() => {
     if (!state.countdown.active) return;
-    const interval = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       const next = tickCall();
       if (next.active && next.remaining > 0) {
-        playCountdownTick(next.remaining as 3 | 2 | 1, soundOn);
+        playCountdownTick(next.remaining as 3 | 2 | 1, soundOn, soundTheme);
       } else if (next.callLabel === "HAMMER READY") {
-        playHammerReady(soundOn);
+        playHammerReady(soundOn, soundTheme);
       }
     }, state.config.countdownBeatMs);
-    return () => window.clearTimeout(interval);
-  }, [state.countdown.active, state.countdown.remaining, state.config.countdownBeatMs, soundOn, tickCall]);
+    return () => window.clearTimeout(timer);
+  }, [
+    state.countdown.active,
+    state.countdown.remaining,
+    state.config.countdownBeatMs,
+    soundOn,
+    soundTheme,
+    tickCall,
+  ]);
 
   const currentPlayer = useMemo(
     () => getLivePlayerById(state.orderIds[state.currentIndex]) ?? PLAYERS_2028[0],
     [state.orderIds, state.currentIndex]
   );
 
-  // Keyboard shortcuts for fast live hosting
+  const leaderboard = useMemo(
+    () => computeTeamLeaderboard(state, PLAYERS_2028),
+    [state]
+  );
+
+  // Keyboard shortcuts for blazing-fast live hosting
   useEffect(() => {
+    function announceBanner(banner: SetBannerInfo | null) {
+      if (banner) setToast(`Entering ${banner.label}`);
+    }
     function onKeyDown(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       const key = e.key.toLowerCase();
-      if (key === "t") {
+      if (e.code === "Space") {
+        e.preventDefault();
+        const res = nextBidStep();
+        if (res.ok) playBidBlip(soundOn, soundTheme);
+      } else if (key === "t") {
         e.preventDefault();
         if (state.countdown.active) {
           cancelCall();
           setToast("Countdown cancelled");
         } else {
           startCall();
-          playCountdownTick(3, soundOn);
+          playCountdownTick(3, soundOn, soundTheme);
         }
-      } else if (key === "escape" && state.countdown.active) {
-        cancelCall();
-        setToast("Countdown cancelled");
+      } else if (key === "escape") {
+        if (activeSetBanner) dismissSetBanner();
+        else if (state.countdown.active) {
+          cancelCall();
+          setToast("Countdown cancelled");
+        }
       } else if (key === "s") {
         e.preventDefault();
         const res = sellCurrent();
         if (res.ok) {
-          playGavelSold(soundOn);
+          setConfettiKey(Date.now());
+          playGavelSold(soundOn, soundTheme);
           setToast("SOLD!");
         }
       } else if (key === "u") {
         e.preventDefault();
         unsoldCurrent();
-        playUnsoldTone(soundOn);
+        playUnsoldTone(soundOn, soundTheme);
         setToast("Marked UNSOLD");
       } else if (key === "z") {
         e.preventDefault();
@@ -146,10 +192,10 @@ export function LiveAuctionConsole() {
         setToast("Last action undone");
       } else if (e.key === "ArrowRight" || key === "n") {
         e.preventDefault();
-        nextLot();
+        announceBanner(nextLot());
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        prevLot();
+        announceBanner(prevLot());
       } else if (key === "m") {
         toggleSound();
       } else if (key === "p") {
@@ -159,11 +205,15 @@ export function LiveAuctionConsole() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    activeSetBanner,
     cancelCall,
+    dismissSetBanner,
+    nextBidStep,
     nextLot,
     prevLot,
     sellCurrent,
     soundOn,
+    soundTheme,
     startCall,
     state.countdown.active,
     toggleProjector,
@@ -207,14 +257,17 @@ export function LiveAuctionConsole() {
     : undefined;
   const soldTeam = soldRecord ? state.teams.find((t) => t.id === soldRecord.teamId) : undefined;
   const nextAutoBid = nextOfficialBid(state.currentBid, currentPlayer.basePriceCr);
-  const activeStep = getOfficialIncrement(state.currentBid > 0 ? state.currentBid : currentPlayer.basePriceCr);
+  const activeStep = getOfficialIncrement(
+    state.currentBid > 0 ? state.currentBid : currentPlayer.basePriceCr
+  );
   const soldCount = Object.keys(state.soldMap).length;
   const unsoldCount = state.unsoldIds.filter((id) => !state.soldMap[id]).length;
   const isUnsoldCurrent = !soldRecord && state.unsoldIds.includes(currentPlayer.id);
   const setMeta = SET_METADATA[currentPlayer.setCode];
+  const checkPrice = state.currentBid > 0 ? state.currentBid : currentPlayer.basePriceCr;
 
-  const stageClass = [
-    "lv-stage",
+  const arenaClass = [
+    "tv-arena",
     soldRecord ? "is-sold" : "",
     state.countdown.active && state.countdown.remaining === 3 ? "is-call-3" : "",
     state.countdown.active && state.countdown.remaining === 2 ? "is-call-2" : "",
@@ -224,22 +277,34 @@ export function LiveAuctionConsole() {
     .filter(Boolean)
     .join(" ");
 
-  function handleTeamClick(teamId: string) {
-    const res = bidByTeam(teamId);
+  function handleNextBidClick() {
+    const res = nextBidStep();
+    if (!res.ok) return;
+    playBidBlip(soundOn, soundTheme);
+    setToast(
+      state.countdown.active
+        ? `Raised to ${formatCr(nextAutoBid)} — countdown reset!`
+        : `Bid raised → ${formatCr(nextAutoBid)} (+₹${Math.round(activeStep * 100)}L)`
+    );
+  }
+
+  function handleTeamAssign(teamId: string) {
+    const res = assignTeam(teamId);
     if (!res.ok) {
-      setToast(`Cannot bid: ${res.error?.replaceAll("_", " ") ?? "blocked"}`);
+      setToast(`Cannot assign: ${res.error?.replaceAll("_", " ") ?? "blocked"}`);
       return;
     }
     const team = state.teams.find((t) => t.id === teamId);
-    const check = checkTeamBidEligibility(state, teamId, currentPlayer, nextAutoBid);
-    playBidBlip(soundOn);
-    if (check.reserveWarning) {
-      setToast(`${team?.shortName} bid ${formatCr(nextAutoBid)} · ${check.reserveWarning}`);
+    const check = checkTeamBidEligibility(state, teamId, currentPlayer, checkPrice, true);
+    if (res.openedAtBase) {
+      playBidBlip(soundOn, soundTheme);
+      setToast(`${team?.shortName} opens at ${formatCr(currentPlayer.basePriceCr)}`);
     } else {
+      playTeamAssign(soundOn, soundTheme);
       setToast(
-        state.countdown.active
-          ? `${team?.shortName} saved the lot at ${formatCr(nextAutoBid)} — timer reset!`
-          : `${team?.shortName} → ${formatCr(nextAutoBid)}`
+        check.reserveWarning
+          ? `Assigned ${team?.shortName} · ${check.reserveWarning}`
+          : `Assigned ${team?.shortName} at ${formatCr(state.currentBid)}`
       );
     }
   }
@@ -250,10 +315,10 @@ export function LiveAuctionConsole() {
     if (!customTeamId || !Number.isFinite(num) || num <= 0) return;
     const res = customBidByTeam(customTeamId, num);
     if (!res.ok) {
-      setToast(`Custom bid rejected: ${res.error?.replaceAll("_", " ") ?? "invalid"}`);
+      setToast(`Jump rejected: ${res.error?.replaceAll("_", " ") ?? "invalid"}`);
       return;
     }
-    playBidBlip(soundOn);
+    playBidBlip(soundOn, soundTheme);
     setCustomAmount("");
     const team = state.teams.find((t) => t.id === customTeamId);
     setToast(`${team?.shortName} jumped to ${formatCr(num)}`);
@@ -265,58 +330,63 @@ export function LiveAuctionConsole() {
       setToast("Countdown cancelled");
     } else {
       startCall();
-      playCountdownTick(3, soundOn);
+      playCountdownTick(3, soundOn, soundTheme);
     }
   }
 
   function handleSold() {
     const res = sellCurrent();
     if (!res.ok) {
-      setToast(`Cannot sell: ${res.error?.replaceAll("_", " ")}`);
+      setToast(`Assign a team first before SOLD (${res.error?.replaceAll("_", " ")})`);
       return;
     }
-    playGavelSold(soundOn);
-    setToast(`SOLD! ${currentPlayer.name} → ${leaderTeam?.shortName} (${formatCr(state.currentBid)})`);
+    setConfettiKey(Date.now());
+    playGavelSold(soundOn, soundTheme);
+    setToast(
+      `SOLD! ${currentPlayer.name} (${currentPlayer.points} PTS) → ${leaderTeam?.shortName} for ${formatCr(state.currentBid)}`
+    );
   }
 
   function handleUnsold() {
     unsoldCurrent();
-    playUnsoldTone(soundOn);
+    playUnsoldTone(soundOn, soundTheme);
     setToast(`${currentPlayer.name} marked UNSOLD`);
   }
 
   return (
-    <div className="lv-shell">
+    <div className="tv-shell">
       <LiveTopbar
         middle={
           <>
             <div className="lv-stat-pill is-gold">
               <span>LOT</span>
               <strong>
-                {String(state.currentIndex + 1).padStart(3, "0")} / {state.orderIds.length}
+                {String(state.currentIndex + 1).padStart(3, "0")}/{state.orderIds.length}
               </strong>
             </div>
             <div className="lv-stat-pill">
               <span>SOLD</span>
               <strong>{soldCount}</strong>
             </div>
-            <div className="lv-stat-pill">
-              <span>UNSOLD</span>
-              <strong>{unsoldCount}</strong>
-            </div>
-            <div className="lv-stat-pill">
-              <span>MODE</span>
-              <strong>{state.roundMode}</strong>
-            </div>
           </>
         }
         right={
           <>
+            <select
+              className="tv-sfx-select"
+              aria-label="Sound effect theme"
+              value={soundTheme}
+              onChange={(e) => setSoundTheme(e.target.value as SoundTheme)}
+            >
+              <option value="STADIUM">SFX: Stadium</option>
+              <option value="CLASSIC">SFX: Gavel</option>
+              <option value="MINIMAL">SFX: Minimal</option>
+            </select>
             <button
               type="button"
               className="lv-icon-btn"
               onClick={toggleProjector}
-              title={projectorMode ? "Exit Projector Mode (P)" : "Clean Projector View (P)"}
+              title={projectorMode ? "Exit Projector Mode (P)" : "Clean Projector Mode (P)"}
               aria-label="Toggle projector mode"
             >
               <Monitor size={15} />
@@ -334,217 +404,259 @@ export function LiveAuctionConsole() {
         }
       />
 
-      <div className={`lv-desk-grid ${projectorMode ? "is-projector" : ""}`}>
-        <main className="lv-desk-main">
-          {/* ── Projector Broadcast Stage ── */}
-          <section className={stageClass} aria-label="Live player lot stage">
-            <div className="lv-stage-top">
-              <div className="lv-lot-strip">
+      <div className={`tv-stage-layout ${projectorMode ? "is-projector" : ""}`}>
+        <main className="tv-main">
+          {/* ── Main Option A Broadcast Stage ── */}
+          <section className={arenaClass} aria-label="Live player broadcast stage">
+            {/* Confetti celebration overlay on SOLD */}
+            {soldRecord && confettiKey > 0 && (
+              <div className="tv-sold-fx" key={confettiKey} aria-hidden="true">
+                {Array.from({ length: 34 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className="tv-confetti-piece"
+                    style={{
+                      left: `${(i * 3.1) % 98}%`,
+                      background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+                      animationDelay: `${(i % 8) * 0.06}s`,
+                      transform: `rotate(${i * 22}deg)`,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="tv-arena-top">
+              <div className="tv-lot-badge">
                 SET {currentPlayer.setCode} <span>·</span> {setMeta.label.toUpperCase()}{" "}
                 <span>·</span> LOT {String(state.currentIndex + 1).padStart(3, "0")}
               </div>
-              <div className="lv-lot-strip">
-                UNIFORM PURSE <span>·</span> {formatCr(state.config.pursePerTeam)} / TEAM
+              <div className="tv-lot-badge">
+                {state.roundMode} <span>·</span> UNIFORM {formatCr(state.config.pursePerTeam)} / TEAM
               </div>
             </div>
 
-            <div className="lv-stage-center">
-              {/* Hero Player Card: Face + Gold Name Tag + Flag + Country + Role + Style */}
-              <div className="lv-hero-card">
-                <div className="lv-hero-portrait-wrap">
-                  <LivePlayerPortrait player={currentPlayer} width={128} height={154} />
+            <div className="tv-broadcast-grid">
+              {/* Signature Option A Split Player Plate */}
+              <div className="tv-player-split">
+                <div className="tv-portrait-frame">
+                  <LivePlayerPortrait
+                    player={currentPlayer}
+                    width={158}
+                    height={196}
+                    style={{ borderRadius: 7, border: 0 }}
+                  />
                 </div>
 
-                <div className="lv-hero-details">
-                  <div className="lv-hero-tags">
-                    <span className={`lv-tag is-role-${currentPlayer.role.toLowerCase()}`}>
-                      {ROLE_TEXT[currentPlayer.role]}
-                    </span>
-                    <span className="lv-tag is-gold">{currentPlayer.cappedStatus}</span>
-                    <span className="lv-tag">
-                      {currentPlayer.isOverseas ? "OVERSEAS" : "DOMESTIC"}
-                    </span>
-                    {currentPlayer.prevTeam && currentPlayer.prevTeam !== "NEW" && (
-                      <span className="lv-tag">PREV: {currentPlayer.prevTeam}</span>
-                    )}
-                  </div>
-
-                  <div className="lv-name-bar">
+                <div className="tv-player-plate">
+                  <div className="tv-plate-white">
                     <h1>{currentPlayer.name}</h1>
+                    <div className="tv-plate-meta">
+                      <span className="tv-nation-white">
+                        <CountryFlag country={currentPlayer.nationality} size={18} />
+                        {currentPlayer.nationality}
+                      </span>
+                      <span className={`tv-chip is-role-${currentPlayer.role.toLowerCase()}`}>
+                        {ROLE_TEXT[currentPlayer.role]}
+                      </span>
+                      <span className="tv-chip">{currentPlayer.cappedStatus}</span>
+                      <span className="tv-chip is-points">{currentPlayer.points} PTS</span>
+                      <span className="tv-plate-base">
+                        BASE {formatCr(currentPlayer.basePriceCr)}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="lv-nation-row">
-                    <span className="lv-nation-chip">
-                      <CountryFlag country={currentPlayer.nationality} size={18} />
-                      {currentPlayer.nationality}
-                    </span>
-                    <span className="lv-style-line">
-                      {currentPlayer.battingStyle}
-                      {currentPlayer.bowlingStyle ? ` · ${currentPlayer.bowlingStyle}` : ""}
-                      {` · Age ${currentPlayer.age}`}
-                    </span>
-                  </div>
+                  <div className="tv-plate-navy">
+                    <div className="tv-plate-style">
+                      <span>
+                        {currentPlayer.battingStyle}
+                        {currentPlayer.bowlingStyle ? ` · ${currentPlayer.bowlingStyle}` : ""}
+                        {` · Age ${currentPlayer.age}`}
+                      </span>
+                      <span>
+                        {currentPlayer.isOverseas ? "OVERSEAS" : "DOMESTIC"}
+                        {currentPlayer.prevTeam && currentPlayer.prevTeam !== "NEW"
+                          ? ` · PREV ${currentPlayer.prevTeam}`
+                          : ""}
+                      </span>
+                    </div>
 
-                  <div className="lv-stat-strip">
-                    <div className="lv-stat-cell">
-                      <span>MATCHES</span>
-                      <strong>{currentPlayer.matches}</strong>
-                    </div>
-                    <div className="lv-stat-cell">
-                      <span>{currentPlayer.role === "BOWL" ? "WICKETS" : "RUNS"}</span>
-                      <strong>
-                        {currentPlayer.role === "BOWL"
-                          ? currentPlayer.wickets
-                          : currentPlayer.runs}
-                      </strong>
-                    </div>
-                    <div className="lv-stat-cell">
-                      <span>{currentPlayer.role === "BOWL" ? "ECONOMY" : "SR"}</span>
-                      <strong>
-                        {currentPlayer.role === "BOWL"
-                          ? currentPlayer.economy ?? "—"
-                          : currentPlayer.strikeRate ?? "—"}
-                      </strong>
-                    </div>
-                    <div className="lv-stat-cell">
-                      <span>BASE PRICE</span>
-                      <strong>{formatCr(currentPlayer.basePriceCr)}</strong>
+                    <div className="tv-plate-stats">
+                      <div className="tv-stat-box">
+                        <span>MAT</span>
+                        <strong>{currentPlayer.matches}</strong>
+                      </div>
+                      <div className="tv-stat-box">
+                        <span>{currentPlayer.role === "BOWL" ? "WKTS" : "RUNS"}</span>
+                        <strong>
+                          {currentPlayer.role === "BOWL"
+                            ? currentPlayer.wickets
+                            : currentPlayer.runs}
+                        </strong>
+                      </div>
+                      <div className="tv-stat-box">
+                        <span>{currentPlayer.role === "BOWL" ? "ECON" : "SR"}</span>
+                        <strong>
+                          {currentPlayer.role === "BOWL"
+                            ? currentPlayer.economy ?? "—"
+                            : currentPlayer.strikeRate ?? "—"}
+                        </strong>
+                      </div>
+                      <div className="tv-stat-box">
+                        <span>AVG</span>
+                        <strong>{currentPlayer.average ?? "—"}</strong>
+                      </div>
+                      <div className="tv-stat-box">
+                        <span>POINTS</span>
+                        <strong className="is-gold">{currentPlayer.points}</strong>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Live Bid Board */}
-              <div className="lv-bid-board">
-                <div className="lv-bid-board-label">
-                  {soldRecord
-                    ? "FINAL HAMMER PRICE"
-                    : state.currentBid > 0
-                      ? `CURRENT BID (${state.bidCount} BIDS)`
-                      : "OPENING BASE PRICE"}
-                </div>
-                <div className={`lv-bid-amount ${soldRecord || state.currentBid > 0 ? "is-gold" : ""}`}>
-                  {soldRecord
-                    ? formatCr(soldRecord.priceCr)
-                    : state.currentBid > 0
-                      ? formatCr(state.currentBid)
-                      : formatCr(currentPlayer.basePriceCr)}
-                </div>
-
-                <div>
-                  <span className="lv-leader-chip">
+              {/* Right Side: Live Bid Scoreboard + Squad Points Leaderboard */}
+              <div className="tv-right-stack">
+                <div className="tv-bid-card">
+                  <div className="tv-bid-card-label">
+                    {soldRecord
+                      ? "FINAL HAMMER PRICE"
+                      : state.currentBid > 0
+                        ? `CURRENT BID · ${state.bidCount} CALLS`
+                        : "OPENING BASE PRICE"}
+                  </div>
+                  <div
+                    className={`tv-bid-price ${
+                      soldRecord || state.currentBid > 0 ? "is-gold" : ""
+                    }`}
+                  >
+                    {soldRecord
+                      ? formatCr(soldRecord.priceCr)
+                      : state.currentBid > 0
+                        ? formatCr(state.currentBid)
+                        : formatCr(currentPlayer.basePriceCr)}
+                  </div>
+                  <div className="tv-leader-bar">
                     <span
-                      className="lv-leader-dot"
+                      className="tv-leader-swatch"
                       style={{
-                        background:
-                          soldTeam?.color ?? leaderTeam?.color ?? "#64748b",
+                        background: soldTeam?.color ?? leaderTeam?.color ?? "#64748b",
                       }}
                     />
-                    {soldTeam
-                      ? `SOLD TO ${soldTeam.shortName} · ${soldTeam.name}`
-                      : leaderTeam
-                        ? `LEADING: ${leaderTeam.shortName} · ${leaderTeam.name}`
-                        : "NO BID YET"}
-                  </span>
+                    <span>
+                      {soldTeam
+                        ? `SOLD · ${soldTeam.shortName}`
+                        : leaderTeam
+                          ? `${leaderTeam.shortName} · ${leaderTeam.name}`
+                          : state.currentBid > 0
+                            ? "CLICK FINAL TEAM BELOW"
+                            : "WAITING FOR OPENING BID"}
+                    </span>
+                  </div>
+
+                  {state.countdown.active && (
+                    <div
+                      className={`tv-call-pill ${
+                        state.countdown.remaining === 1 ? "is-1" : ""
+                      }`}
+                    >
+                      {state.countdown.remaining} · {state.countdown.callLabel}
+                    </div>
+                  )}
+                  {!state.countdown.active && state.countdown.callLabel === "HAMMER READY" && (
+                    <div className="tv-call-pill is-ready">
+                      0 · HAMMER READY — CLICK {state.currentBid > 0 ? "SOLD" : "UNSOLD"}
+                    </div>
+                  )}
                 </div>
 
-                {!soldRecord && (
-                  <div className="lv-next-slab-note">
-                    Next auto slab: <strong>{formatCr(nextAutoBid)}</strong>{" "}
-                    {state.currentBid > 0 ? `(+₹${Math.round(activeStep * 100)}L)` : "(opening bid)"}
+                {/* Live Squad Points Leaderboard (Top 5) */}
+                <div className="tv-leaderboard" aria-label="Live squad points leaderboard">
+                  <div className="tv-lb-head">
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                      <Trophy size={11} /> LIVE POINTS LEADERBOARD
+                    </span>
+                    <span>PTS · PURSE</span>
                   </div>
-                )}
+                  {leaderboard.slice(0, 5).map((row) => (
+                    <div className="tv-lb-row" key={row.id}>
+                      <span className="tv-lb-rank">{row.rank}.</span>
+                      <span className="tv-lb-team">
+                        <i style={{ background: row.color }} />
+                        {row.shortName}
+                      </span>
+                      <span className="tv-lb-squad">
+                        {row.squadIds.length}/{state.config.maxSquadSize}
+                      </span>
+                      <span className="tv-lb-pts">{row.totalPoints} PTS</span>
+                      <span className="tv-lb-purse">{formatCr(row.budget)}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 
-            {/* Dramatic 3-2-1 Call Strip OR Result Banner */}
-            {soldRecord ? (
-              <div className="lv-result-banner is-sold">
-                SOLD! {currentPlayer.name} → {soldTeam?.name} for {formatCr(soldRecord.priceCr)}
+            {soldRecord && (
+              <div className="tv-gavel-stamp is-sold">
+                <Gavel size={24} /> SOLD! {currentPlayer.name} → {soldTeam?.name} for{" "}
+                {formatCr(soldRecord.priceCr)} (+{currentPlayer.points} PTS)
               </div>
-            ) : isUnsoldCurrent && state.bidCount === 0 && !state.countdown.active && state.countdown.callLabel === "IDLE" ? (
-              <div className="lv-result-banner is-unsold">
-                UNSOLD — Queued for Accelerated Round
-              </div>
-            ) : state.countdown.active ? (
-              <div className={`lv-countdown-strip ${state.countdown.remaining === 1 ? "is-1" : ""}`}>
-                <span className="lv-countdown-num">{state.countdown.remaining}</span>
-                <span>{state.countdown.callLabel} — Bid now to reset timer!</span>
-              </div>
-            ) : state.countdown.callLabel === "HAMMER READY" ? (
-              <div className="lv-countdown-strip is-ready">
-                <span className="lv-countdown-num">0</span>
-                <span>
-                  HAMMER READY — Click {state.currentBid > 0 ? "SOLD" : "UNSOLD"} (or click a team to save!)
-                </span>
-              </div>
-            ) : (
-              <div style={{ fontSize: 12, color: "#9eb2d1", fontFamily: "var(--font-code)" }}>
-                {currentPlayer.specialization} · Click a team paddle to advance bid via official IPL slab.
+            )}
+            {isUnsoldCurrent && state.bidCount === 0 && !state.countdown.active && (
+              <div className="tv-gavel-stamp is-unsold">
+                UNSOLD — Added to Accelerated Round Queue
               </div>
             )}
           </section>
 
-          {/* ── Clickable Team Paddle Grid (Auto IPL Slab Bid!) ── */}
-          <section className="lv-paddles-wrap" aria-label="Team paddle bid controls">
-            <div className="lv-paddles-head">
-              <span>
-                CLICK TEAM TO BID{" "}
-                <strong>{soldRecord ? "LOT CLOSED" : formatCr(nextAutoBid)}</strong>
-                {!soldRecord && state.currentBid > 0 && ` (+₹${Math.round(activeStep * 100)}L AUTO SLAB)`}
-              </span>
-              <span>
-                {state.teams.length} TEAMS · UNIFORM {formatCr(state.config.pursePerTeam)}
-              </span>
-            </div>
-            <div className="lv-paddles-grid">
-              {state.teams.map((team) => {
-                const eligibility = checkTeamBidEligibility(state, team.id, currentPlayer, nextAutoBid);
-                const isLeading = state.highestBidderTeamId === team.id && !soldRecord;
-                return (
-                  <button
-                    key={team.id}
-                    type="button"
-                    className={`lv-paddle-btn ${isLeading ? "is-leading" : ""}`}
-                    style={{ "--team-color": team.color } as React.CSSProperties}
-                    disabled={!eligibility.allowed}
-                    title={eligibility.reason ? `Blocked: ${eligibility.reason}` : `Bid ${formatCr(nextAutoBid)} for ${team.name}`}
-                    onClick={() => handleTeamClick(team.id)}
-                  >
-                    <span className="lv-paddle-code">{team.shortName}</span>
-                    <span className="lv-paddle-meta">
-                      <strong>{team.name}</strong>
-                      <small>
-                        {formatCr(team.budget)}
-                        <em>
-                          {team.squadIds.length}/{state.config.maxSquadSize} · OS {team.overseasCount}/{state.config.maxOverseas}
-                        </em>
-                      </small>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* ── Auctioneer Primary Action Bar ── */}
-          <section className="lv-action-bar" aria-label="Auctioneer hammer controls">
+          {/* ── Hybrid Fast Bidding Deck (Big NEXT BID + 3-2-1 + SOLD/UNSOLD/UNDO) ── */}
+          <section className="tv-control-deck" aria-label="Hybrid auctioneer controls">
             <div className="lv-action-group">
+              <button
+                type="button"
+                className="tv-btn-next-bid"
+                disabled={Boolean(soldRecord)}
+                onClick={handleNextBidClick}
+              >
+                <TrendingUp size={20} />
+                {state.currentBid === 0
+                  ? `OPEN ${formatCr(currentPlayer.basePriceCr)}`
+                  : `NEXT BID · ${formatCr(nextAutoBid)}`}
+                <small
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "var(--font-code)",
+                    opacity: 0.78,
+                    fontWeight: 700,
+                  }}
+                >
+                  {state.currentBid > 0 ? `+₹${Math.round(activeStep * 100)}L` : "SPACE"}
+                </small>
+              </button>
+
               <button
                 type="button"
                 className={`lv-btn-call ${state.countdown.active ? "is-active" : ""}`}
                 disabled={Boolean(soldRecord)}
                 onClick={handleStartOrCancelCall}
               >
-                <Timer size={16} />{" "}
-                {state.countdown.active ? `CANCEL (${state.countdown.remaining})` : "3–2–1 CALL"}
+                <Timer size={16} />
+                {state.countdown.active ? `STOP (${state.countdown.remaining})` : "3–2–1 CALL"}
               </button>
 
               <button
                 type="button"
                 className="lv-btn-sold"
-                disabled={Boolean(soldRecord) || !state.highestBidderTeamId || state.currentBid <= 0}
+                disabled={
+                  Boolean(soldRecord) || !state.highestBidderTeamId || state.currentBid <= 0
+                }
                 onClick={handleSold}
+                title={
+                  !state.highestBidderTeamId
+                    ? "Click the winning team card below first"
+                    : "Sell player to assigned team (S)"
+                }
               >
                 <Gavel size={17} /> SOLD
               </button>
@@ -597,34 +709,93 @@ export function LiveAuctionConsole() {
               >
                 <Undo2 size={14} /> UNDO
               </button>
-
               <button
                 type="button"
                 className="lv-btn-ctrl"
                 disabled={state.currentIndex <= 0}
-                onClick={prevLot}
+                onClick={() => {
+                  const b = prevLot();
+                  if (b) setToast(`Entering ${b.label}`);
+                }}
               >
-                <ChevronLeft size={15} /> PREV
+                <ChevronLeft size={15} />
               </button>
-
               <button
                 type="button"
                 className="lv-btn-ctrl"
                 disabled={state.currentIndex >= state.orderIds.length - 1}
-                onClick={nextLot}
+                onClick={() => {
+                  const b = nextLot();
+                  if (b) setToast(`Entering ${b.label}`);
+                }}
               >
-                NEXT <ChevronRight size={15} />
+                <ChevronRight size={15} />
               </button>
+            </div>
+          </section>
+
+          {/* ── Bottom 10-Team Strip: Click to Open Base OR Assign Final/Leader WITHOUT Double-Bid ── */}
+          <section className="tv-teams-strip" aria-label="Assign leading or winning team">
+            <div className="tv-teams-head">
+              <span>
+                {state.currentBid === 0
+                  ? "CLICK A TEAM TO OPEN AT BASE PRICE"
+                  : `CLICK TEAM TO ASSIGN LEADER AT ${formatCr(state.currentBid)} (NO EXTRA JUMP)`}
+              </span>
+              <strong>PRESS SPACE FOR FAST AUTO-SLAB RAISE</strong>
+            </div>
+
+            <div className="tv-teams-grid">
+              {state.teams.map((team) => {
+                const eligibility = checkTeamBidEligibility(
+                  state,
+                  team.id,
+                  currentPlayer,
+                  checkPrice,
+                  state.currentBid > 0
+                );
+                const isLeading = state.highestBidderTeamId === team.id && !soldRecord;
+                const pts =
+                  leaderboard.find((row) => row.id === team.id)?.totalPoints ?? 0;
+                return (
+                  <button
+                    key={team.id}
+                    type="button"
+                    className={`tv-team-card ${isLeading ? "is-leading" : ""}`}
+                    style={{ "--team-color": team.color } as React.CSSProperties}
+                    disabled={!eligibility.allowed}
+                    title={
+                      eligibility.reason
+                        ? `Blocked: ${eligibility.reason}`
+                        : state.currentBid === 0
+                          ? `Open at ${formatCr(currentPlayer.basePriceCr)} for ${team.name}`
+                          : `Assign ${team.name} as leader at ${formatCr(state.currentBid)}`
+                    }
+                    onClick={() => handleTeamAssign(team.id)}
+                  >
+                    {isLeading && <span className="tv-team-active-tag">LEADER</span>}
+                    <span className="tv-team-code">{team.shortName}</span>
+                    <span className="tv-team-meta">
+                      <strong>{team.name}</strong>
+                      <small>{formatCr(team.budget)}</small>
+                      <em>
+                        {pts} PTS · {team.squadIds.length}/{state.config.maxSquadSize} · OS{" "}
+                        {team.overseasCount}
+                      </em>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
         </main>
 
         {/* ── Right Set Explorer & Queue Rail ── */}
         {!projectorMode && (
-          <aside className="lv-rail" aria-label="Player sets and event queue">
+          <aside className="lv-rail" aria-label="Sets and player queue">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span className="lv-eyebrow" style={{ fontSize: 10 }}>
-                SET &amp; PLAYER QUEUE
+                SETS &amp; QUEUE ({PLAYERS_2028.length})
               </span>
               <button
                 type="button"
@@ -641,7 +812,7 @@ export function LiveAuctionConsole() {
             </div>
 
             <div className="lv-custom-bid" style={{ width: "100%" }}>
-              <Search size={14} style={{ marginLeft: 6, color: "#8c9ebc" }} />
+              <Search size={14} style={{ marginLeft: 6, color: "#9cb4db" }} />
               <input
                 style={{ flex: 1, width: "auto", textAlign: "left" }}
                 placeholder="Search player, country, set..."
@@ -670,7 +841,10 @@ export function LiveAuctionConsole() {
                   key={code}
                   type="button"
                   className={`lv-set-pill ${setFilter === code ? "active" : ""}`}
-                  onClick={() => setSetFilter(code)}
+                  onClick={() => {
+                    setSetFilter(code);
+                    jumpToSet(code);
+                  }}
                 >
                   {code}
                 </button>
@@ -685,7 +859,6 @@ export function LiveAuctionConsole() {
                 onClick={() => {
                   launchAcceleratedRound();
                   setSetFilter("ALL");
-                  setToast(`Accelerated Round started (${unsoldCount} unsold)`);
                 }}
               >
                 <FastForward size={13} /> Run Accelerated Round ({unsoldCount})
@@ -702,19 +875,22 @@ export function LiveAuctionConsole() {
                     key={p.id}
                     type="button"
                     className={`lv-queue-item ${isActive ? "is-active" : ""} ${sale ? "is-sold" : ""} ${isUnsold ? "is-unsold" : ""}`}
-                    onClick={() => jumpTo(p.id)}
+                    onClick={() => {
+                      const b = jumpTo(p.id);
+                      if (b) setToast(`Entering ${b.label}`);
+                    }}
                   >
                     <LivePlayerPortrait player={p} width={32} height={38} />
                     <div className="lv-queue-meta">
                       <strong>{p.name}</strong>
                       <small>
-                        <CountryFlag country={p.nationality} size={12} />
-                        {countryShortCode(p.nationality)} · {p.role} · {p.setCode}
+                        <CountryFlag country={p.nationality} size={11} />
+                        {countryShortCode(p.nationality)} · {p.role} · {p.points}P
                       </small>
                     </div>
                     <div className="lv-queue-price">
                       {sale
-                        ? `${state.teams.find((t) => t.id === sale.teamId)?.shortName ?? ""}\n${formatCr(sale.priceCr)}`
+                        ? `${state.teams.find((t) => t.id === sale.teamId)?.shortName ?? ""} ${formatCr(sale.priceCr)}`
                         : isUnsold
                           ? "UNSOLD"
                           : formatCr(p.basePriceCr)}
@@ -728,7 +904,7 @@ export function LiveAuctionConsole() {
               <span className="lv-eyebrow" style={{ fontSize: 9.5 }}>
                 LIVE ACTION LOG
               </span>
-              {state.log.slice(0, 8).map((entry) => (
+              {state.log.slice(0, 7).map((entry) => (
                 <div
                   key={entry.id}
                   className={`lv-log-item is-${entry.type.toLowerCase()}`}
@@ -740,6 +916,29 @@ export function LiveAuctionConsole() {
           </aside>
         )}
       </div>
+
+      {/* ── Dramatic Set Transition Intro Bumper + Fanfare ── */}
+      {activeSetBanner && (
+        <div
+          className="tv-set-banner-overlay"
+          role="dialog"
+          aria-live="assertive"
+          onClick={dismissSetBanner}
+        >
+          <div className="tv-set-banner-card">
+            <div className="tv-sb-kicker">
+              {activeSetBanner.isAccelerated
+                ? "SECOND CHANCE ROUND"
+                : `ENTERING SET ${activeSetBanner.setCode} · ${activeSetBanner.group}`}
+            </div>
+            <h2>{activeSetBanner.label}</h2>
+            <p>
+              {activeSetBanner.playerCount} Players · Base Price {activeSetBanner.baseRange}
+            </p>
+            <small>CLICK ANYWHERE OR PRESS ESC TO SKIP</small>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

@@ -3,23 +3,25 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, BookOpen, Gavel, Play, RotateCcw, SlidersHorizontal, Timer } from "lucide-react";
+import { ArrowRight, BookOpen, Gavel, Play, RotateCcw, SlidersHorizontal, Users } from "lucide-react";
+import { PLAYERS_2028, VERIFIED_PORTRAIT_COUNT_2028 } from "@/data/players/2028";
+import { LIVE_SAVE_STORAGE_KEY } from "@/engine/liveAuction";
+import { LiveTopbar } from "@/components/live/LiveTopbar";
+import { LivePlayerPortrait } from "@/components/live/LivePlayerPortrait";
 import { CountryFlag, countryShortCode } from "@/components/ui/CountryFlag";
 
-const LIVE_SAVE_KEY = "ipl-2028-live-event-v1";
-
-const FEATURED_STARS = [
-  { id: "virat-kohli", name: "Virat Kohli", nat: "Indian", role: "BAT", base: "₹2.00 Cr", img: "/assets/players/virat-kohli.jpg" },
-  { id: "jasprit-bumrah", name: "Jasprit Bumrah", nat: "Indian", role: "BOWL", base: "₹2.00 Cr", img: "/assets/players/jasprit-bumrah.jpg" },
-  { id: "pat-cummins", name: "Pat Cummins", nat: "Australia", role: "AR", base: "₹2.00 Cr", img: "/assets/players/pat-cummins.jpg" },
-  { id: "jos-buttler", name: "Jos Buttler", nat: "England", role: "WK", base: "₹2.00 Cr", img: "/assets/players/jos-buttler.jpg" },
-  { id: "shubman-gill", name: "Shubman Gill", nat: "Indian", role: "BAT", base: "₹2.00 Cr", img: "/assets/players/shubman-gill.jpg" },
-  { id: "cameron-green", name: "Cameron Green", nat: "Australia", role: "AR", base: "₹2.00 Cr", img: "/assets/players/cameron-green.jpg" },
-  { id: "mitchell-starc", name: "Mitchell Starc", nat: "Australia", role: "BOWL", base: "₹2.00 Cr", img: "/assets/players/mitchell-starc.jpg" },
-  { id: "hardik-pandya", name: "Hardik Pandya", nat: "Indian", role: "AR", base: "₹2.00 Cr", img: "/assets/players/hardik-pandya.jpg" },
+const FEATURED_IDS = [
+  "virat-kohli",
+  "jasprit-bumrah",
+  "pat-cummins",
+  "jos-buttler",
+  "shubman-gill",
+  "cameron-green",
+  "mitchell-starc",
+  "hardik-pandya",
 ];
 
-const SET_PREVIEW = [
+const SET_SUMMARY = [
   { code: "M1 – M2", name: "Marquee Icons", count: "16", base: "₹2.00 Cr" },
   { code: "BA1 – BA2", name: "Capped Batters", count: "28", base: "₹0.75 – 2 Cr" },
   { code: "AL1 – AL2", name: "Capped All-Rounders", count: "30", base: "₹0.75 – 2 Cr" },
@@ -27,66 +29,59 @@ const SET_PREVIEW = [
   { code: "FA1 – FA2", name: "Capped Fast Bowlers", count: "32", base: "₹0.75 – 2 Cr" },
   { code: "SP1", name: "Capped Spinners", count: "18", base: "₹0.50 – 2 Cr" },
   { code: "US1", name: "Notable Unsold Stars", count: "18", base: "₹0.50 – 2 Cr" },
-  { code: "UC1 – UC2", name: "Uncapped & U19 Talent", count: "40", base: "₹0.30 – 0.5 Cr" },
+  { code: "UC1 – UC4", name: "Indian Uncapped & U19 Talent", count: "80", base: "₹0.30 – 0.5 Cr" },
 ];
 
 export default function HomePage() {
-  const [savedSummary, setSavedSummary] = useState<{ soldCount: number; teams: number; purse: number } | null>(null);
+  const [savedSummary, setSavedSummary] = useState<{
+    soldCount: number;
+    teams: number;
+    purse: number;
+  } | null>(null);
+
+  const featuredPlayers = FEATURED_IDS.map((id) =>
+    PLAYERS_2028.find((p) => p.id === id)
+  ).filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  const heroPlayer = featuredPlayers[0] ?? PLAYERS_2028[0];
 
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(LIVE_SAVE_KEY);
+      const raw = window.localStorage.getItem(LIVE_SAVE_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as {
         config?: { pursePerTeam?: number; teams?: unknown[] };
-        soldIds?: string[];
+        soldMap?: Record<string, unknown>;
       };
       if (parsed?.config?.teams?.length) {
         setSavedSummary({
-          soldCount: Array.isArray(parsed.soldIds) ? parsed.soldIds.length : 0,
+          soldCount: parsed.soldMap ? Object.keys(parsed.soldMap).length : 0,
           teams: parsed.config.teams.length,
-          purse: parsed.config.pursePerTeam ?? 100,
+          purse: parsed.config.pursePerTeam ?? 120,
         });
       }
     } catch {
-      // Ignore malformed legacy saves
+      // Ignore malformed saves
     }
   }, []);
 
   return (
     <div className="lp-shell">
-      <header className="lp-nav">
-        <Link href="/" className="lp-brand">
-          <div className="lp-emblem">28</div>
-          <div className="lp-brand-text">
-            <strong>IPL MEGA AUCTION</strong>
-            <span>Season 21 · Live Event Console</span>
-          </div>
-        </Link>
-
-        <nav className="lp-nav-links" aria-label="Primary navigation">
-          <Link href="/rules" className="lp-nav-link">Rulebook</Link>
-          <Link href="/setup" className="lp-nav-link">Event Setup</Link>
-          <Link href="/auction" className="lp-nav-link">Live Stage</Link>
-        </nav>
-
-        <Link href="/auction" className="lp-nav-cta">
-          <Gavel size={14} /> Open Console
-        </Link>
-      </header>
+      <LiveTopbar />
 
       <section className="lp-hero">
         <div className="lp-hero-grid">
           <div className="lp-hero-copy">
-            <div className="lp-kicker">Season 21 · College Auditorium Edition</div>
+            <div className="lp-kicker">Season 21 · Official Broadcast Desk</div>
             <h1>
               Live Auction Desk
               <span>Built for the Stage.</span>
             </h1>
             <p className="lp-hero-lead">
-              Run a real IPL-style mega auction for seated student teams raising physical paddles.
-              Set one uniform purse between ₹50 Cr and ₹200 Cr, rename teams, bid with automatic
-              official IPL increments, call a 3–2–1 countdown, and drop the hammer manually.
+              Run a real IPL-style mega auction for seated teams raising physical paddles. Set one
+              equal purse from ₹50 Cr to ₹200 Cr, publish the full 240-player points list in
+              advance, raise bids instantly with official auto-increment slabs, trigger dramatic
+              set intros &amp; a 3–2–1 countdown, and close every lot manually.
             </p>
 
             <div className="lp-hero-actions">
@@ -96,9 +91,13 @@ export default function HomePage() {
               <Link href="/auction" className="lp-btn-secondary">
                 <Play size={15} /> Open Live Stage
               </Link>
+              <Link href="/players" className="lp-btn-secondary">
+                <Users size={15} /> Players &amp; Points ({PLAYERS_2028.length})
+              </Link>
               {savedSummary && (
                 <Link href="/auction" className="lp-btn-secondary lp-btn-resume">
-                  <RotateCcw size={15} /> Resume ({savedSummary.soldCount} Sold · ₹{savedSummary.purse} Cr)
+                  <RotateCcw size={15} /> Resume ({savedSummary.soldCount} Sold · ₹
+                  {savedSummary.purse} Cr)
                 </Link>
               )}
               <Link href="/rules" className="lp-btn-secondary">
@@ -108,31 +107,33 @@ export default function HomePage() {
 
             <div className="lp-hero-facts">
               <div className="lp-fact">
-                <strong>200+</strong>
-                <span>Set-Wise Real Players</span>
+                <strong>{PLAYERS_2028.length}</strong>
+                <span>Real Set-Wise Players</span>
               </div>
               <div className="lp-fact">
-                <strong>₹50–200 Cr</strong>
-                <span>Uniform Purse Per Team</span>
+                <strong>{VERIFIED_PORTRAIT_COUNT_2028}</strong>
+                <span>Verified Faces</span>
               </div>
               <div className="lp-fact">
-                <strong>100% Host</strong>
-                <span>Manual 3-2-1 &amp; Hammer</span>
+                <strong>1–100 PTS</strong>
+                <span>Live Points Leaderboard</span>
               </div>
             </div>
           </div>
 
           <aside className="lp-monitor" aria-label="Broadcast lot preview">
             <div className="lp-monitor-bar">
-              <span>LOT 001 · SET M1</span>
-              <span className="lp-monitor-live"><i /> BROADCAST PREVIEW</span>
+              <span>LOT 001 · SET {heroPlayer.setCode}</span>
+              <span className="lp-monitor-live">
+                <i /> BROADCAST PREVIEW
+              </span>
             </div>
             <div className="lp-monitor-body">
               <div className="lp-monitor-player">
                 <div className="lp-monitor-photo">
                   <Image
-                    src="/assets/players/virat-kohli.jpg"
-                    alt="Virat Kohli"
+                    src={heroPlayer.portraitSrc ?? "/assets/players/archetypes/bat.jpg"}
+                    alt={heroPlayer.name}
                     width={88}
                     height={104}
                     priority
@@ -140,31 +141,39 @@ export default function HomePage() {
                   />
                 </div>
                 <div className="lp-monitor-meta">
-                  <div className="lp-monitor-set">Marquee · Capped · BAT</div>
-                  <h2>Virat Kohli</h2>
+                  <div className="lp-monitor-set">
+                    {heroPlayer.cappedStatus} · {heroPlayer.role} · {heroPlayer.points} PTS
+                  </div>
+                  <h2>{heroPlayer.name}</h2>
                   <div className="lp-monitor-country">
-                    <CountryFlag country="Indian" size={16} />
-                    <span>INDIA · RHB</span>
+                    <CountryFlag country={heroPlayer.nationality} size={16} />
+                    <span>
+                      {heroPlayer.nationality} · {heroPlayer.battingStyle}
+                    </span>
                   </div>
                 </div>
               </div>
 
               <div className="lp-monitor-bidrow">
                 <div>
-                  <span>Auto Next Slab Bid</span>
-                  <strong>₹12.50 Cr</strong>
+                  <span>Auto Official Slab</span>
+                  <strong>₹14.50 Cr</strong>
                 </div>
                 <div className="lp-monitor-call">
-                  <span className="lp-call-badge">
-                    <Timer size={12} /> 3 · 2 · 1 READY
-                  </span>
+                  <span className="lp-call-badge">3 · 2 · 1 FINAL CALL</span>
                 </div>
               </div>
 
               <div className="lp-monitor-controls">
-                <div className="lp-mini-key"><strong>CLICK TEAM</strong>Auto slab +</div>
-                <div className="lp-mini-key"><strong>3–2–1 CALL</strong>Resets on bid</div>
-                <div className="lp-mini-key is-sold"><strong>HAMMER</strong>Host clicks</div>
+                <div className="lp-mini-key">
+                  <strong>SPACE</strong>Fast Next Bid
+                </div>
+                <div className="lp-mini-key">
+                  <strong>TEAM CLICK</strong>Open / Final
+                </div>
+                <div className="lp-mini-key is-sold">
+                  <strong>HAMMER</strong>Manual Sold
+                </div>
               </div>
             </div>
           </aside>
@@ -175,7 +184,7 @@ export default function HomePage() {
         <div className="lp-slabs-inner">
           <div className="lp-slabs-label">
             Automatic Bid Slabs
-            <small>No manual increment buttons</small>
+            <small>Press NEXT BID (Space) to climb</small>
           </div>
           <div className="lp-slab">
             <span>₹0.30 – &lt; ₹1.00 Cr</span>
@@ -200,35 +209,32 @@ export default function HomePage() {
         <div className="lp-section-head">
           <div>
             <div className="lp-kicker">Marquee &amp; Headline Talent</div>
-            <h2>Real Faces, Flags &amp; Roles</h2>
+            <h2>Faces, Flags, Roles &amp; Points</h2>
           </div>
           <p>
-            Every lot displays the player portrait, name tag, country flag, specialization,
-            base price, and capped status clearly for the auditorium projector.
+            Share the full{" "}
+            <Link href="/players" style={{ color: "#ffe184", textDecoration: "underline" }}>
+              Players &amp; Points Sheet
+            </Link>{" "}
+            before bidding opens so every team knows player ratings and base prices upfront.
           </p>
         </div>
 
         <div className="lp-players-grid">
-          {FEATURED_STARS.map((player) => (
+          {featuredPlayers.map((player) => (
             <article className="lp-player-card" key={player.id}>
-              <div className="lp-player-photo">
-                <Image
-                  src={player.img}
-                  alt={player.name}
-                  width={60}
-                  height={70}
-                  unoptimized
-                />
-              </div>
+              <LivePlayerPortrait player={player} width={62} height={74} />
               <div className="lp-player-info">
                 <strong>{player.name}</strong>
                 <div className="lp-player-nation">
-                  <CountryFlag country={player.nat} size={15} />
-                  <span>{countryShortCode(player.nat)} · {player.nat}</span>
+                  <CountryFlag country={player.nationality} size={15} />
+                  <span>
+                    {countryShortCode(player.nationality)} · {player.points} PTS
+                  </span>
                 </div>
                 <div className="lp-player-role">
                   <span>{player.role}</span>
-                  <b>BASE {player.base}</b>
+                  <b>BASE ₹{player.basePriceCr.toFixed(player.basePriceCr % 1 === 0 ? 0 : 2)} Cr</b>
                 </div>
               </div>
             </article>
@@ -252,7 +258,7 @@ export default function HomePage() {
                 <span style={{ textAlign: "right" }}>Players</span>
                 <span style={{ textAlign: "right" }}>Base Band</span>
               </div>
-              {SET_PREVIEW.map((set) => (
+              {SET_SUMMARY.map((set) => (
                 <div className="lp-set-row" key={set.code}>
                   <span className="lp-set-code">{set.code}</span>
                   <span className="lp-set-name">{set.name}</span>
@@ -272,27 +278,27 @@ export default function HomePage() {
             </div>
             <div className="lp-steps">
               <div className="lp-step">
-                <div className="lp-step-num">STEP 01 · BEFORE START</div>
-                <h3>Teams &amp; Equal Purse</h3>
+                <div className="lp-step-num">STEP 01 · ANNOUNCE POOL &amp; PURSE</div>
+                <h3>Share List &amp; Equal Purse</h3>
                 <p>
-                  Start with 10 IPL franchises or rename them for college branches (2–12 teams).
-                  Pick one uniform purse from ₹50 Cr to ₹200 Cr — every team starts equal.
+                  Share the full Players &amp; Points CSV before starting. Pick 2–12 teams and set
+                  one uniform purse from ₹50 Cr to ₹200 Cr.
                 </p>
               </div>
               <div className="lp-step">
-                <div className="lp-step-num">STEP 02 · ON THE FLOOR</div>
-                <h3>Click Paddle, Auto Slab</h3>
+                <div className="lp-step-num">STEP 02 · FAST HYBRID BIDDING</div>
+                <h3>Team Open, Space Raises</h3>
                 <p>
-                  Students raise physical paddles. Click their team button and the bid advances
-                  automatically using official IPL slabs. Full Undo support fixes accidental clicks instantly.
+                  Click the first team to open at base price. Mash Space / NEXT BID for instant
+                  official slab raises, then click the final winning team without double-bidding.
                 </p>
               </div>
               <div className="lp-step">
-                <div className="lp-step-num">STEP 03 · FINAL CALL</div>
-                <h3>3–2–1 Countdown &amp; Hammer</h3>
+                <div className="lp-step-num">STEP 03 · SET INTROS &amp; LEADERBOARD</div>
+                <h3>3–2–1 Call &amp; Manual Hammer</h3>
                 <p>
-                  Trigger the 3–2–1 call before closing. If a team bids at 1 second left, the timer
-                  resets automatically. Only the auctioneer clicking SOLD or UNSOLD closes the lot.
+                  Every new set enters with a full-screen banner &amp; fanfare. Close lots manually
+                  after the 3–2–1 countdown and track the live Team Points Leaderboard.
                 </p>
               </div>
             </div>
@@ -303,14 +309,17 @@ export default function HomePage() {
       <footer className="lp-footer">
         <div className="lp-footer-inner">
           <span>
-            IPL 2028 (Season 21) Projected Mega Auction Pool for live college events &amp; simulation.
-            Offline auto-save enabled. Portraits via Wikimedia Commons (CC).
+            IPL 2028 (Season 21) Projected Mega Auction Pool for live auction events. Offline
+            auto-save enabled. Verified player photos via Wikimedia Commons (CC).
           </span>
           <div className="lp-footer-links">
+            <Link href="/players">Players &amp; Points</Link>
             <Link href="/rules">Rulebook</Link>
-            <Link href="/setup">Event Setup</Link>
-            <Link href="/auction">Live Console</Link>
-            <Link href="/auction/report">Squad Report</Link>
+            <Link href="/setup">Setup</Link>
+            <Link href="/auction">
+              <Gavel size={12} style={{ verticalAlign: "middle", marginRight: 4 }} />
+              Live Stage
+            </Link>
           </div>
         </div>
       </footer>

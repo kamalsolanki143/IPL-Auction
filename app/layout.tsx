@@ -31,35 +31,35 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://ipl-auction.vercel.app"),
   title: {
-    default: "IPL 2028 Mega Auction — Live College Event Console",
-    template: "%s | IPL 2028 Auction Console",
+    default: "IPL 2028 Mega Auction — Season 21 Live Auction Desk",
+    template: "%s | IPL 2028 Mega Auction",
   },
   description:
-    "Season 21 Mega Auction broadcast console for live college events. Auctioneer-controlled official IPL slab bidding, 3-2-1 call countdown, uniform ₹50–200 Cr purses, set-wise player cards, and offline auto-save.",
-  keywords: ["IPL", "2028", "Season 21", "mega auction", "college event", "auctioneer console", "cricket"],
-  authors: [{ name: "IPL 2028 Auction Console" }],
-  creator: "IPL 2028 Auction Console",
+    "Official broadcast-style Season 21 Mega Auction console. Hybrid fast bidding with automatic IPL increment slabs, 1–100 player points, set intro fanfare, 3-2-1 call countdown, uniform ₹50–200 Cr purses, and offline auto-save.",
+  keywords: ["IPL", "2028", "Season 21", "mega auction", "live auction desk", "cricket"],
+  authors: [{ name: "IPL 2028 Mega Auction Desk" }],
+  creator: "IPL 2028 Mega Auction Desk",
   openGraph: {
     type: "website",
     locale: "en_IN",
     url: "https://ipl-auction.vercel.app",
-    siteName: "IPL 2028 Mega Auction Console",
-    title: "IPL 2028 Mega Auction — Live College Event Console",
+    siteName: "IPL 2028 Mega Auction Desk",
+    title: "IPL 2028 Mega Auction — Season 21 Live Auction Desk",
     description:
-      "Season 21 Mega Auction broadcast desk with real player portraits, country flags, official auto-increment slabs, and manual 3-2-1 hammer countdown.",
+      "Season 21 Mega Auction broadcast desk with real player portraits, country flags, points directory, live leaderboard, auto-increment slabs, and manual 3-2-1 hammer countdown.",
     images: [
       {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "IPL 2028 Mega Auction Console",
+        alt: "IPL 2028 Mega Auction Desk",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "IPL 2028 Mega Auction — Live College Event Console",
-    description: "Broadcast-grade live auctioneer console for college IPL events.",
+    title: "IPL 2028 Mega Auction — Season 21 Live Auction Desk",
+    description: "Broadcast-grade live auction desk for Season 21.",
     images: ["/og-image.png"],
   },
   robots: {

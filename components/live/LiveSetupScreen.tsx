@@ -59,8 +59,8 @@ export function LiveSetupScreen() {
         ...prev.teams,
         {
           id: `TEAM-${Date.now().toString(36).slice(-4)}`,
-          name: `College Team ${nextNum}`,
-          shortName: `CT${nextNum}`,
+          name: `Custom Team ${nextNum}`,
+          shortName: `TM${nextNum}`,
           color: EXTRA_COLORS[nextNum % EXTRA_COLORS.length],
         },
       ],
@@ -98,7 +98,7 @@ export function LiveSetupScreen() {
         middle={
           <>
             <div className="lv-stat-pill is-gold">
-              <span>UNIFORM PURSE</span>
+              <span>PURSE</span>
               <strong>{formatCr(config.pursePerTeam)} EACH</strong>
             </div>
             <div className="lv-stat-pill">
@@ -116,8 +116,8 @@ export function LiveSetupScreen() {
             <h1>Event Setup Console</h1>
           </div>
           <p>
-            Set one equal purse between ₹50 Cr and ₹200 Cr for every participating team.
-            Rename the 10 default IPL teams for your college branches or add/remove tables (2–12).
+            Set one uniform purse between ₹50 Cr and ₹200 Cr for every participating team.
+            Rename the 10 default IPL teams or add/remove tables (2–12).
           </p>
         </div>
 
@@ -246,7 +246,7 @@ export function LiveSetupScreen() {
 
             <div className="lv-setup-note">
               <strong>Loaded Pool:</strong> {PLAYERS_2028.length} real IPL 2028 projected players
-              across 13 sets (<strong>{VERIFIED_PORTRAIT_COUNT_2028}</strong> verified Wikimedia
+              across 15 sets (<strong>{VERIFIED_PORTRAIT_COUNT_2028}</strong> verified Wikimedia
               faces + studio role portraits). Total purse in room:{" "}
               <strong>{formatCr(config.pursePerTeam * config.teams.length)}</strong>.
             </div>
@@ -328,12 +328,12 @@ export function LiveSetupScreen() {
                 gap: 12,
                 marginTop: 24,
                 paddingTop: 18,
-                borderTop: "1px solid rgba(255,255,255,0.08)",
+                borderTop: "1px solid rgba(255,255,255,0.1)",
               }}
             >
-              <span style={{ fontSize: 12.5, color: "#9fb0cc" }}>
-                Every team receives <strong style={{ color: "#f0cb6e" }}>{formatCr(config.pursePerTeam)}</strong>.
-                Official auto-increment slabs apply automatically.
+              <span style={{ fontSize: 12.5, color: "#c2d2ec" }}>
+                Every team receives <strong style={{ color: "#ffe184" }}>{formatCr(config.pursePerTeam)}</strong>.
+                Hybrid fast bidding &amp; automatic IPL slabs enabled.
               </span>
               <button type="button" className="lv-btn-gold" onClick={handleLaunch}>
                 <Gavel size={16} /> Start Live Auction
